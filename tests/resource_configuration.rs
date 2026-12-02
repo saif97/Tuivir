@@ -1226,6 +1226,55 @@ async fn tart_stopped_vm_remains_stopped_after_memory_changes() {
     cli.assert_exhausted();
 }
 
+const TART_STOPPED_WITH_DISK: &str =
+    r#"{"CPU":2,"Memory":4096,"Disk":50,"Running":false,"State":"stopped"}"#;
+
+#[tokio::test]
+async fn tart_grows_the_disk_of_a_stopped_vm() {
+    let updated = TART_STOPPED_WITH_DISK.replace("50", "80");
+    let (mut app, runtime, cli) = tart_app(
+        TART_STOPPED_WITH_DISK,
+        vec![
+            tart_read(TART_STOPPED_WITH_DISK),
+            (
+                ProcessSpec::new("tart", &["set", "--disk-size", "80", "--", "mac"]),
+                success(""),
+            ),
+            tart_read(&updated),
+            (
+                ProcessSpec::new("tart", &["list", "--format", "json"]),
+                success(&TART_LIST.replace("running", "stopped")),
+            ),
+        ],
+    )
+    .await;
+    press(&mut app, "down");
+    press(&mut app, "down");
+    edit_selected_field(&mut app, "80");
+    press(&mut app, "ctrl+a");
+    assert!(render_to_text(app.state(), 180, 36).contains("50 → 80"));
+    let requests = press(&mut app, "enter");
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("Disk capacity (GB): 80"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn tart_refuses_to_shrink_a_disk_before_provider_writes() {
+    let (mut app, _, cli) = tart_app(TART_STOPPED_WITH_DISK, vec![]).await;
+    press(&mut app, "down");
+    press(&mut app, "down");
+    edit_selected_field(&mut app, "40");
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(
+        screen.contains("Disk capacity (GB) must be a whole number from 50"),
+        "{screen}"
+    );
+    cli.assert_exhausted();
+}
+
 #[tokio::test]
 async fn tart_rejected_native_minimum_preserves_draft_and_restarts_the_vm() {
     let (mut app, runtime, cli) = tart_app(
@@ -1480,11 +1529,11 @@ async fn tart_separates_editable_settings_from_read_only_details_and_skips_their
     assert!(heading.modifier.contains(ratatui::style::Modifier::BOLD));
     press(&mut app, "down");
     press(&mut app, "down");
-    edit_selected_field(&mut app, "8");
+    edit_selected_field(&mut app, "90");
     let screen = render_to_text(app.state(), 160, 32);
     let text = screen.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(screen.contains("Memory (GiB): 4 → 8"), "{screen}");
-    assert!(text.contains("Disk capacity (GB): 80"), "{screen}");
+    assert!(screen.contains("Disk capacity (GB): 80 → 90"), "{screen}");
+    assert!(text.contains("OS: darwin"), "{screen}");
     cli.assert_exhausted();
 }
 

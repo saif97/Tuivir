@@ -75,6 +75,7 @@ impl ProviderWorkspace for TartWorkspace {
                     match change.field.id.as_str() {
                         "cpu" => "--cpu",
                         "memory" => "--memory",
+                        "disk" => "--disk-size",
                         _ => {
                             return Err(WorkspaceError::new(
                                 "Unsupported Tart configuration field",
@@ -192,7 +193,7 @@ impl ProviderWorkspace for TartWorkspace {
                     ConfigurationField { id: "memory".into(), label: "Memory (GiB)".into(), value: crate::application::MemoryGiB::from_bytes(row.memory.checked_mul(1024 * 1024).ok_or_else(|| WorkspaceError::new("Tart memory size is too large"))?).to_string(), constraint: FieldConstraint::MemoryGiB { minimum_bytes: 1024 * 1024, maximum_bytes: None, step_bytes: 1024 * 1024, unlimited: false, percent: false }, update: ConfigurationUpdate::Stopped },
                 ],
                 state,
-                notice: "Tart CPU/memory changes require a stopped VM. Guest minimums are checked by Tart.".into(),
+                notice: "Tart changes require a stopped VM. Disks only grow; Tart checks guest minimums.".into(),
                 stop_preserves_resource: true,
             };
             let mut excluded = vec!["/CPU", "/Memory", "/State", "/Running"];
@@ -204,11 +205,17 @@ impl ProviderWorkspace for TartWorkspace {
             }
             if let Some(disk) = row.disk {
                 excluded.push("/Disk");
-                configuration.fields.push(ConfigurationField::read_only(
-                    "disk",
-                    "Disk capacity (GB)",
-                    disk.to_string(),
-                ));
+                configuration.fields.push(ConfigurationField {
+                    id: "disk".into(),
+                    label: "Disk capacity (GB)".into(),
+                    value: disk.to_string(),
+                    // Tart only grows disks, so the current capacity is the minimum.
+                    constraint: FieldConstraint::Integer {
+                        minimum: disk,
+                        maximum: u16::MAX as u64,
+                    },
+                    update: ConfigurationUpdate::Stopped,
+                });
             }
             if let Some(display) = row.display {
                 excluded.push("/Display");
