@@ -29,6 +29,7 @@ const VOLUMES_PANEL_ID: &str = "volumes";
 const INFO_VIEW_ID: &str = "info";
 const CONFIG_VIEW_ID: &str = "config";
 const CONSOLE_LOG_VIEW_ID: &str = "console-log";
+const ROOT_DISK_FIELD_ID: &str = "root-disk";
 
 pub struct IncusWorkspace;
 
@@ -240,32 +241,21 @@ impl ProviderWorkspace for IncusWorkspace {
                     .await?;
             }
             let result = async {
+                let instance = &target.resource_id().0;
                 for change in changes {
-                    if !["limits.cpu", "limits.memory"].contains(&change.field.id.as_str()) {
-                        return Err(WorkspaceError::new("Unsupported Incus configuration field"));
+                    match change.field.id.as_str() {
+                        ROOT_DISK_FIELD_ID => {
+                            resize_root_disk(cli, instance, &change.proposed).await?
+                        }
+                        "limits.cpu" | "limits.memory" => {
+                            set_limit(cli, instance, &change.field.id, &change.proposed).await?
+                        }
+                        _ => {
+                            return Err(WorkspaceError::new(
+                                "Unsupported Incus configuration field",
+                            ));
+                        }
                     }
-                    let proposed =
-                        if change.field.id == "limits.memory" && !change.proposed.ends_with('%') {
-                            crate::application::MemoryGiB::parse(&change.proposed)
-                                .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
-                                .bytes()
-                                .to_string()
-                        } else {
-                            change.proposed.clone()
-                        };
-                    let assignment = format!("{}={proposed}", change.field.id);
-                    cli.run(ProcessSpec::new(
-                        "incus",
-                        &["config", "set", &target.resource_id().0, &assignment],
-                    ))
-                    .await
-                    .map_err(|error| {
-                        WorkspaceError::new(provider_cli_error(
-                            PROVIDER_NAME,
-                            &error,
-                            "Incus could not update instance configuration",
-                        ))
-                    })?;
                 }
                 Ok(())
             }
@@ -406,16 +396,12 @@ impl ProviderWorkspace for IncusWorkspace {
                         label: "Memory limit (GiB or %)".into(),
                         value: {
                             let native = value("limits.memory", if vm { "1GiB" } else { "" });
-                            if native.is_empty() || native.ends_with('%') {
+                            if native.ends_with('%') {
                                 native
                             } else {
-                                crate::application::MemoryGiB::from_native_quantity(&native)
-                                    .ok_or_else(|| {
-                                        WorkspaceError::new(
-                                            "Incus returned an unsupported memory size",
-                                        )
-                                    })?
-                                    .to_string()
+                                native_gib(&native, "memory")?
+                                    .map(|size| size.to_string())
+                                    .unwrap_or_default()
                             }
                         },
                         constraint: FieldConstraint::MemoryGiB {
@@ -432,6 +418,24 @@ impl ProviderWorkspace for IncusWorkspace {
                     "Edits set overrides on the selected instance; shared profiles stay unchanged."
                         .into(),
             };
+            let root = root_disk(row);
+            if let Some((_, size, _)) = root {
+                let size = native_gib(size, "disk")?;
+                configuration.fields.push(ConfigurationField {
+                    id: ROOT_DISK_FIELD_ID.into(),
+                    label: "Root disk size (GiB)".into(),
+                    value: size.map(|size| size.to_string()).unwrap_or_default(),
+                    constraint: FieldConstraint::MemoryGiB {
+                        // Incus cannot shrink a VM's block volume.
+                        minimum_bytes: size.filter(|_| vm).map_or(1, |size| size.bytes()),
+                        maximum_bytes: None,
+                        step_bytes: 1,
+                        unlimited: false,
+                        percent: false,
+                    },
+                    update: ConfigurationUpdate::Live,
+                });
+            }
             for (id, label, value) in [
                 ("kind", "Kind", row["type"].as_str()),
                 ("architecture", "Architecture", row["architecture"].as_str()),
@@ -465,6 +469,11 @@ impl ProviderWorkspace for IncusWorkspace {
             ];
             if row.get("expanded_devices").is_some() {
                 excluded.push("/devices");
+            }
+            let root_size_path =
+                root.map(|(device, ..)| format!("/expanded_devices/{device}/size"));
+            if let Some(path) = &root_size_path {
+                excluded.push(path);
             }
             super::configuration::append_native_fields(&mut configuration.fields, row, &excluded);
             Ok(configuration)
@@ -728,6 +737,111 @@ impl ProviderWorkspace for IncusWorkspace {
             Ok(ResourceDetails::from_output(&output.stdout))
         })
     }
+}
+
+/// Sets one `limits.*` key on the instance, converting a GiB memory size to bytes.
+async fn set_limit(
+    cli: &dyn CliRunner,
+    instance: &str,
+    key: &str,
+    proposed: &str,
+) -> Result<(), WorkspaceError> {
+    let value = if key == "limits.memory" && !proposed.ends_with('%') {
+        crate::application::MemoryGiB::parse(proposed)
+            .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
+            .bytes()
+            .to_string()
+    } else {
+        proposed.to_owned()
+    };
+    cli.run(ProcessSpec::new(
+        "incus",
+        &["config", "set", instance, &format!("{key}={value}")],
+    ))
+    .await
+    .map(|_| ())
+    .map_err(|error| {
+        WorkspaceError::new(provider_cli_error(
+            PROVIDER_NAME,
+            &error,
+            "Incus could not update instance configuration",
+        ))
+    })
+}
+
+/// Reads an Incus size such as `512MiB` in GiB; an unset size stays unset.
+fn native_gib(
+    native: &str,
+    what: &str,
+) -> Result<Option<crate::application::MemoryGiB>, WorkspaceError> {
+    if native.is_empty() {
+        return Ok(None);
+    }
+    crate::application::MemoryGiB::from_native_quantity(native)
+        .map(Some)
+        .ok_or_else(|| WorkspaceError::new(format!("Incus returned an unsupported {what} size")))
+}
+
+/// The instance's root disk device: its name, its effective size (empty when
+/// unset), and whether the instance defines it rather than inheriting it from a
+/// profile.
+fn root_disk(instance: &serde_json::Value) -> Option<(&str, &str, bool)> {
+    let (name, device) = instance["expanded_devices"]
+        .as_object()?
+        .iter()
+        .find(|(_, device)| device["type"] == "disk" && device["path"] == "/")?;
+    Some((
+        name,
+        device["size"].as_str().unwrap_or(""),
+        instance["devices"].get(name).is_some(),
+    ))
+}
+
+/// Resizes the root disk on the instance itself, first overriding a device it
+/// inherits so shared profiles stay unchanged.
+async fn resize_root_disk(
+    cli: &dyn CliRunner,
+    instance: &str,
+    proposed: &str,
+) -> Result<(), WorkspaceError> {
+    let failure = |error: ProcessError| {
+        WorkspaceError::new(provider_cli_error(
+            PROVIDER_NAME,
+            &error,
+            "Incus could not resize the root disk",
+        ))
+    };
+    let bytes = crate::application::MemoryGiB::parse(proposed)
+        .ok_or_else(|| WorkspaceError::new("Invalid disk size in GiB"))?
+        .bytes();
+    // Settings fields carry no device name or origin, so read them fresh just
+    // before writing; `override` fails once the instance owns the device.
+    let output = cli
+        .run(ProcessSpec::new(
+            "incus",
+            &["query", &format!("/1.0/instances/{instance}")],
+        ))
+        .await
+        .map_err(failure)?;
+    let row: serde_json::Value = serde_json::from_str(&output.stdout)
+        .map_err(|error| WorkspaceError::new(format!("Malformed Incus instance: {error}")))?;
+    let (device, _, local) =
+        root_disk(&row).ok_or_else(|| WorkspaceError::new("Incus instance has no root disk"))?;
+    let verb = if local { "set" } else { "override" };
+    cli.run(ProcessSpec::new(
+        "incus",
+        &[
+            "config",
+            "device",
+            verb,
+            instance,
+            device,
+            &format!("size={bytes}"),
+        ],
+    ))
+    .await
+    .map(|_| ())
+    .map_err(failure)
 }
 
 /// The Incus command behind each declared view, or `None` for a view this

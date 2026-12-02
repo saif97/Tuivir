@@ -212,16 +212,21 @@ impl ConfigurationField {
                     percent,
                     maximum_bytes,
                 } => {
+                    // "Memory limit (GiB or %)" reads as "Memory limit".
+                    let name = self
+                        .label
+                        .split_once(" (")
+                        .map_or(self.label.as_str(), |(name, _)| name);
                     if let Some(maximum) = maximum_bytes
                         && MemoryGiB::parse(value).is_some_and(|size| size.bytes() > maximum)
                     {
                         format!(
-                            "Memory exceeds the existing Provider limit ({} GiB). Adjust that limit outside Tuivir first.",
+                            "{name} exceeds the existing Provider limit ({} GiB). Adjust that limit outside Tuivir first.",
                             MemoryGiB::from_bytes(maximum)
                         )
                     } else {
                         format!(
-                            "Memory must be a size in GiB (for example 0.5 or 1.5), at least {} GiB, in increments of {} GiB{}{}.",
+                            "{name} must be a size in GiB (for example 0.5 or 1.5), at least {} GiB, in increments of {} GiB{}{}.",
                             MemoryGiB::from_bytes(minimum_bytes),
                             MemoryGiB::from_bytes(step_bytes),
                             if unlimited { " (0 is unlimited)" } else { "" },
