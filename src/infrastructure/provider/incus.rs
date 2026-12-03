@@ -240,32 +240,18 @@ impl ProviderWorkspace for IncusWorkspace {
                     .await?;
             }
             let result = async {
+                let instance = &target.resource_id().0;
                 for change in changes {
-                    if !["limits.cpu", "limits.memory"].contains(&change.field.id.as_str()) {
-                        return Err(WorkspaceError::new("Unsupported Incus configuration field"));
+                    match change.field.id.as_str() {
+                        "limits.cpu" | "limits.memory" => {
+                            set_limit(cli, instance, &change.field.id, &change.proposed).await?
+                        }
+                        _ => {
+                            return Err(WorkspaceError::new(
+                                "Unsupported Incus configuration field",
+                            ));
+                        }
                     }
-                    let proposed =
-                        if change.field.id == "limits.memory" && !change.proposed.ends_with('%') {
-                            crate::application::MemoryGiB::parse(&change.proposed)
-                                .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
-                                .bytes()
-                                .to_string()
-                        } else {
-                            change.proposed.clone()
-                        };
-                    let assignment = format!("{}={proposed}", change.field.id);
-                    cli.run(ProcessSpec::new(
-                        "incus",
-                        &["config", "set", &target.resource_id().0, &assignment],
-                    ))
-                    .await
-                    .map_err(|error| {
-                        WorkspaceError::new(provider_cli_error(
-                            PROVIDER_NAME,
-                            &error,
-                            "Incus could not update instance configuration",
-                        ))
-                    })?;
                 }
                 Ok(())
             }
@@ -406,16 +392,12 @@ impl ProviderWorkspace for IncusWorkspace {
                         label: "Memory limit (GiB or %)".into(),
                         value: {
                             let native = value("limits.memory", if vm { "1GiB" } else { "" });
-                            if native.is_empty() || native.ends_with('%') {
+                            if native.ends_with('%') {
                                 native
                             } else {
-                                crate::application::MemoryGiB::from_native_quantity(&native)
-                                    .ok_or_else(|| {
-                                        WorkspaceError::new(
-                                            "Incus returned an unsupported memory size",
-                                        )
-                                    })?
-                                    .to_string()
+                                native_gib(&native, "memory")?
+                                    .map(|size| size.to_string())
+                                    .unwrap_or_default()
                             }
                         },
                         constraint: FieldConstraint::MemoryGiB {
@@ -728,6 +710,49 @@ impl ProviderWorkspace for IncusWorkspace {
             Ok(ResourceDetails::from_output(&output.stdout))
         })
     }
+}
+
+/// Sets one `limits.*` key on the instance, converting a GiB memory size to bytes.
+async fn set_limit(
+    cli: &dyn CliRunner,
+    instance: &str,
+    key: &str,
+    proposed: &str,
+) -> Result<(), WorkspaceError> {
+    let value = if key == "limits.memory" && !proposed.ends_with('%') {
+        crate::application::MemoryGiB::parse(proposed)
+            .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
+            .bytes()
+            .to_string()
+    } else {
+        proposed.to_owned()
+    };
+    cli.run(ProcessSpec::new(
+        "incus",
+        &["config", "set", instance, &format!("{key}={value}")],
+    ))
+    .await
+    .map(|_| ())
+    .map_err(|error| {
+        WorkspaceError::new(provider_cli_error(
+            PROVIDER_NAME,
+            &error,
+            "Incus could not update instance configuration",
+        ))
+    })
+}
+
+/// Reads an Incus size such as `512MiB` in GiB; an unset size stays unset.
+fn native_gib(
+    native: &str,
+    what: &str,
+) -> Result<Option<crate::application::MemoryGiB>, WorkspaceError> {
+    if native.is_empty() {
+        return Ok(None);
+    }
+    crate::application::MemoryGiB::from_native_quantity(native)
+        .map(Some)
+        .ok_or_else(|| WorkspaceError::new(format!("Incus returned an unsupported {what} size")))
 }
 
 /// The Incus command behind each declared view, or `None` for a view this
