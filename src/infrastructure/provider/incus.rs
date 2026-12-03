@@ -404,7 +404,7 @@ impl ProviderWorkspace for IncusWorkspace {
                                     .unwrap_or_default()
                             }
                         },
-                        constraint: FieldConstraint::MemoryGiB {
+                        constraint: FieldConstraint::SizeGiB {
                             minimum_bytes: 1,
                             maximum_bytes: None,
                             step_bytes: 1,
@@ -425,7 +425,7 @@ impl ProviderWorkspace for IncusWorkspace {
                     id: ROOT_DISK_FIELD_ID.into(),
                     label: "Root disk size (GiB)".into(),
                     value: size.map(|size| size.to_string()).unwrap_or_default(),
-                    constraint: FieldConstraint::MemoryGiB {
+                    constraint: FieldConstraint::SizeGiB {
                         // Incus cannot shrink a VM's block volume.
                         minimum_bytes: size.filter(|_| vm).map_or(1, |size| size.bytes()),
                         maximum_bytes: None,
@@ -750,7 +750,7 @@ async fn set_limit(
     proposed: &str,
 ) -> Result<(), WorkspaceError> {
     let value = if key == "limits.memory" && !proposed.ends_with('%') {
-        crate::application::MemoryGiB::parse(proposed)
+        crate::application::SizeGiB::parse(proposed)
             .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
             .bytes()
             .to_string()
@@ -776,11 +776,11 @@ async fn set_limit(
 fn native_gib(
     native: &str,
     what: &str,
-) -> Result<Option<crate::application::MemoryGiB>, WorkspaceError> {
+) -> Result<Option<crate::application::SizeGiB>, WorkspaceError> {
     if native.is_empty() {
         return Ok(None);
     }
-    crate::application::MemoryGiB::from_native_quantity(native)
+    crate::application::SizeGiB::from_native_quantity(native)
         .map(Some)
         .ok_or_else(|| WorkspaceError::new(format!("Incus returned an unsupported {what} size")))
 }
@@ -814,7 +814,7 @@ async fn resize_root_disk(
             "Incus could not resize the root disk",
         ))
     };
-    let bytes = crate::application::MemoryGiB::parse(proposed)
+    let bytes = crate::application::SizeGiB::parse(proposed)
         .ok_or_else(|| WorkspaceError::new("Invalid disk size in GiB"))?
         .bytes();
     // Settings fields carry no device name or origin, so read them fresh just

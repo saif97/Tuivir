@@ -375,7 +375,7 @@ impl ProviderWorkspace for AppleContainerWorkspace {
             let mut configuration = ResourceConfiguration {
                 fields: vec![
                     ConfigurationField { id: "cpu".into(), label: "CPU count".into(), value: row.configuration.resources.cpus.to_string(), constraint: FieldConstraint::ReadOnly, update: ConfigurationUpdate::Live },
-                    ConfigurationField { id: "memory".into(), label: "Memory (GiB)".into(), value: crate::application::MemoryGiB::from_bytes(row.configuration.resources.memory_in_bytes).to_string(), constraint: FieldConstraint::ReadOnly, update: ConfigurationUpdate::Live },
+                    ConfigurationField { id: "memory".into(), label: "Memory (GiB)".into(), value: crate::application::SizeGiB::from_bytes(row.configuration.resources.memory_in_bytes).to_string(), constraint: FieldConstraint::ReadOnly, update: ConfigurationUpdate::Live },
                     ConfigurationField::read_only("image", "Image", row.configuration.image.reference),
                 ],
                 state: container_state(&row.status.state),

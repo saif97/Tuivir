@@ -1,8 +1,8 @@
 mod configuration;
 pub use configuration::{
     ConfigurationChange, ConfigurationDraft, ConfigurationField, ConfigurationOutcome,
-    ConfigurationReview, ConfigurationSelection, ConfigurationUpdate, FieldConstraint, MemoryGiB,
-    ResourceConfiguration,
+    ConfigurationReview, ConfigurationSelection, ConfigurationUpdate, FieldConstraint,
+    ResourceConfiguration, SizeGiB,
 };
 mod app;
 mod command;

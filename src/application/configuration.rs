@@ -1,11 +1,11 @@
 use super::{ProviderRequestId, TextSelection};
 use crate::domain::ResourceState;
 
-/// An exact memory size displayed and edited in GiB.
+/// An exact memory or disk size displayed and edited in GiB.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MemoryGiB(u64);
+pub struct SizeGiB(u64);
 
-impl MemoryGiB {
+impl SizeGiB {
     pub fn from_bytes(bytes: u64) -> Self {
         Self(bytes)
     }
@@ -48,7 +48,7 @@ impl MemoryGiB {
     }
 }
 
-impl std::fmt::Display for MemoryGiB {
+impl std::fmt::Display for SizeGiB {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let whole = self.0 / (1 << 30);
         let remainder = self.0 % (1 << 30);
@@ -101,7 +101,7 @@ pub struct ConfigurationSelection {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FieldConstraint {
     ReadOnly,
-    MemoryGiB {
+    SizeGiB {
         minimum_bytes: u64,
         maximum_bytes: Option<u64>,
         step_bytes: u64,
@@ -150,8 +150,8 @@ impl ConfigurationField {
                 .ok()
                 .zip(value.parse::<u64>().ok())
                 .is_some_and(|(a, b)| a == b),
-            FieldConstraint::MemoryGiB { .. } => MemoryGiB::parse(&self.value)
-                .zip(MemoryGiB::parse(value))
+            FieldConstraint::SizeGiB { .. } => SizeGiB::parse(&self.value)
+                .zip(SizeGiB::parse(value))
                 .is_some_and(|(a, b)| a == b),
             FieldConstraint::ReadOnly => false,
             FieldConstraint::CpuSelection { .. } => false,
@@ -169,7 +169,7 @@ impl ConfigurationField {
             FieldConstraint::Integer { minimum, maximum } => value
                 .parse::<u64>()
                 .is_ok_and(|n| n >= minimum && n <= maximum),
-            FieldConstraint::MemoryGiB {
+            FieldConstraint::SizeGiB {
                 minimum_bytes,
                 maximum_bytes,
                 step_bytes,
@@ -177,7 +177,7 @@ impl ConfigurationField {
                 percent,
             } => {
                 (percent && valid_memory_percent(value))
-                    || MemoryGiB::parse(value).is_some_and(|size| {
+                    || SizeGiB::parse(value).is_some_and(|size| {
                         let bytes = size.bytes();
                         (unlimited && bytes == 0)
                             || (bytes >= minimum_bytes
@@ -205,7 +205,7 @@ impl ConfigurationField {
                     "{} must be a whole number from {minimum} to {maximum}.",
                     self.label
                 ),
-                FieldConstraint::MemoryGiB {
+                FieldConstraint::SizeGiB {
                     minimum_bytes,
                     step_bytes,
                     unlimited,
@@ -218,17 +218,17 @@ impl ConfigurationField {
                         .split_once(" (")
                         .map_or(self.label.as_str(), |(name, _)| name);
                     if let Some(maximum) = maximum_bytes
-                        && MemoryGiB::parse(value).is_some_and(|size| size.bytes() > maximum)
+                        && SizeGiB::parse(value).is_some_and(|size| size.bytes() > maximum)
                     {
                         format!(
                             "{name} exceeds the existing Provider limit ({} GiB). Adjust that limit outside Tuivir first.",
-                            MemoryGiB::from_bytes(maximum)
+                            SizeGiB::from_bytes(maximum)
                         )
                     } else {
                         format!(
                             "{name} must be a size in GiB (for example 0.5 or 1.5), at least {} GiB, in increments of {} GiB{}{}.",
-                            MemoryGiB::from_bytes(minimum_bytes),
-                            MemoryGiB::from_bytes(step_bytes),
+                            SizeGiB::from_bytes(minimum_bytes),
+                            SizeGiB::from_bytes(step_bytes),
                             if unlimited { " (0 is unlimited)" } else { "" },
                             if percent {
                                 "; or a whole percentage from 1–100%"

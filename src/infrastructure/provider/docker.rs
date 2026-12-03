@@ -111,7 +111,7 @@ impl ProviderWorkspace for DockerWorkspace {
                     }
                     "memory" => args.extend([
                         "--memory".into(),
-                        crate::application::MemoryGiB::parse(&change.proposed)
+                        crate::application::SizeGiB::parse(&change.proposed)
                             .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
                             .bytes()
                             .to_string(),
@@ -210,7 +210,7 @@ impl ProviderWorkspace for DockerWorkspace {
                     ConfigurationField {
                         id: "memory".into(),
                         update: ConfigurationUpdate::Live,
-                        constraint: FieldConstraint::MemoryGiB {
+                        constraint: FieldConstraint::SizeGiB {
                             minimum_bytes: 6 * 1024 * 1024,
                             unlimited: true,
                             maximum_bytes: host["MemorySwap"].as_u64().filter(|n| *n > 0),
@@ -218,7 +218,7 @@ impl ProviderWorkspace for DockerWorkspace {
                             percent: false,
                         },
                         label: "Memory limit (GiB)".into(),
-                        value: crate::application::MemoryGiB::from_bytes(host["Memory"].as_u64().unwrap_or(0)).to_string(),
+                        value: crate::application::SizeGiB::from_bytes(host["Memory"].as_u64().unwrap_or(0)).to_string(),
                     },
                 ],
                 state: docker_resource_state(row["State"]["Status"].as_str().unwrap_or("unknown")),

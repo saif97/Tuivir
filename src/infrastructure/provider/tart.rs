@@ -85,7 +85,7 @@ impl ProviderWorkspace for TartWorkspace {
                     .to_owned(),
                 );
                 args.push(if change.field.id == "memory" {
-                    (crate::application::MemoryGiB::parse(&change.proposed)
+                    (crate::application::SizeGiB::parse(&change.proposed)
                         .ok_or_else(|| WorkspaceError::new("Invalid memory size in GiB"))?
                         .bytes()
                         / (1024 * 1024))
@@ -190,7 +190,7 @@ impl ProviderWorkspace for TartWorkspace {
             let mut configuration = ResourceConfiguration {
                 fields: vec![
                     ConfigurationField { id: "cpu".into(), label: "CPU count".into(), value: row.cpu.to_string(), constraint: FieldConstraint::Integer { minimum: 1, maximum: u16::MAX as u64 }, update: ConfigurationUpdate::Stopped },
-                    ConfigurationField { id: "memory".into(), label: "Memory (GiB)".into(), value: crate::application::MemoryGiB::from_bytes(row.memory.checked_mul(1024 * 1024).ok_or_else(|| WorkspaceError::new("Tart memory size is too large"))?).to_string(), constraint: FieldConstraint::MemoryGiB { minimum_bytes: 1024 * 1024, maximum_bytes: None, step_bytes: 1024 * 1024, unlimited: false, percent: false }, update: ConfigurationUpdate::Stopped },
+                    ConfigurationField { id: "memory".into(), label: "Memory (GiB)".into(), value: crate::application::SizeGiB::from_bytes(row.memory.checked_mul(1024 * 1024).ok_or_else(|| WorkspaceError::new("Tart memory size is too large"))?).to_string(), constraint: FieldConstraint::SizeGiB { minimum_bytes: 1024 * 1024, maximum_bytes: None, step_bytes: 1024 * 1024, unlimited: false, percent: false }, update: ConfigurationUpdate::Stopped },
                 ],
                 state,
                 notice: "Tart changes require a stopped VM. Disks only grow; Tart checks guest minimums.".into(),
