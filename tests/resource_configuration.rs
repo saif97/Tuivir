@@ -1226,6 +1226,57 @@ async fn tart_stopped_vm_remains_stopped_after_memory_changes() {
     cli.assert_exhausted();
 }
 
+fn edit_tart_root_disk(app: &mut App, value: &str) {
+    press(app, "down");
+    press(app, "down");
+    edit_selected_field(app, value);
+}
+
+const TART_STOPPED_WITH_DISK: &str =
+    r#"{"CPU":2,"Memory":4096,"Disk":50,"Running":false,"State":"stopped"}"#;
+
+#[tokio::test]
+async fn tart_grows_the_disk_of_a_stopped_vm() {
+    let updated = TART_STOPPED_WITH_DISK.replace("50", "80");
+    let (mut app, runtime, cli) = tart_app(
+        TART_STOPPED_WITH_DISK,
+        vec![
+            tart_read(TART_STOPPED_WITH_DISK),
+            (
+                ProcessSpec::new("tart", &["set", "--disk-size", "80", "--", "mac"]),
+                success(""),
+            ),
+            tart_read(&updated),
+            (
+                ProcessSpec::new("tart", &["list", "--format", "json"]),
+                success(&TART_LIST.replace("running", "stopped")),
+            ),
+        ],
+    )
+    .await;
+    edit_tart_root_disk(&mut app, "80");
+    press(&mut app, "ctrl+a");
+    assert!(render_to_text(app.state(), 180, 36).contains("50 → 80"));
+    let requests = press(&mut app, "enter");
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("Root disk size (GB): 80"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn tart_refuses_to_shrink_a_disk_before_provider_writes() {
+    let (mut app, _, cli) = tart_app(TART_STOPPED_WITH_DISK, vec![]).await;
+    edit_tart_root_disk(&mut app, "40");
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(
+        screen.contains("Root disk size (GB) must be a whole number from 50"),
+        "{screen}"
+    );
+    cli.assert_exhausted();
+}
+
 #[tokio::test]
 async fn tart_rejected_native_minimum_preserves_draft_and_restarts_the_vm() {
     let (mut app, runtime, cli) = tart_app(
@@ -1455,7 +1506,7 @@ async fn tart_separates_editable_settings_from_read_only_details_and_skips_their
     assert!(screen.contains("Editable settings"), "{screen}");
     assert!(screen.contains("Read-only settings"), "{screen}");
     assert!(text.contains("OS: darwin"), "{screen}");
-    assert!(text.contains("Disk capacity (GB): 80"), "{screen}");
+    assert!(text.contains("Root disk size (GB): 80"), "{screen}");
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 32)).unwrap();
     let drawn = terminal
         .draw(|frame| tuivir::presentation::render(app.state(), frame))
@@ -1478,13 +1529,11 @@ async fn tart_separates_editable_settings_from_read_only_details_and_skips_their
         "Section heading should stand out from muted labels"
     );
     assert!(heading.modifier.contains(ratatui::style::Modifier::BOLD));
-    press(&mut app, "down");
-    press(&mut app, "down");
-    edit_selected_field(&mut app, "8");
+    edit_tart_root_disk(&mut app, "90");
     let screen = render_to_text(app.state(), 160, 32);
     let text = screen.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(screen.contains("Memory (GiB): 4 → 8"), "{screen}");
-    assert!(text.contains("Disk capacity (GB): 80"), "{screen}");
+    assert!(screen.contains("Root disk size (GB): 80 → 90"), "{screen}");
+    assert!(text.contains("OS: darwin"), "{screen}");
     cli.assert_exhausted();
 }
 
