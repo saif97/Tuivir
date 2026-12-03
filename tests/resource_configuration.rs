@@ -696,6 +696,161 @@ async fn docker_update_failure_retains_attempted_values_alongside_actual_values(
     assert!(screen.contains("1.5 → 2"), "{screen}");
     cli.assert_exhausted();
 }
+
+fn incus_with_root_disk(kind: &str, local: bool, size: &str) -> serde_json::Value {
+    let root = serde_json::json!({"path": "/", "pool": "default", "type": "disk", "size": size});
+    serde_json::json!({
+        "name": "api",
+        "type": kind,
+        "status": "Running",
+        "expanded_config": {"limits.cpu": "2", "limits.memory": "1GiB"},
+        "devices": if local { serde_json::json!({"root": root}) } else { serde_json::json!({}) },
+        "expanded_devices": {"root": root},
+    })
+}
+
+fn incus_listing(instance: &serde_json::Value) -> String {
+    serde_json::json!([instance]).to_string()
+}
+
+async fn edit_incus_root_disk(app: &mut App, runtime: &ProviderRuntime, value: &str) {
+    let requests = open_settings(app);
+    drive(app, runtime, requests).await;
+    press(app, "down");
+    press(app, "down");
+    edit_selected_field(app, value);
+}
+
+#[tokio::test]
+async fn incus_configuration_shows_the_root_disk_size_in_gib() {
+    let initial = incus_with_root_disk("virtual-machine", false, "10GiB");
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), vec![]).await;
+    let requests = open_settings(&mut app);
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 160, 32);
+    assert!(screen.contains("Root disk size (GiB): 10"), "{screen}");
+    assert!(!screen.contains("expanded_devices.root.size"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn growing_a_profile_root_disk_overrides_it_on_the_running_vm() {
+    let initial = incus_with_root_disk("virtual-machine", false, "10GiB");
+    let updated = incus_with_root_disk("virtual-machine", true, "21474836480");
+    let mut extra = vec![
+        incus_read(&incus_listing(&initial)),
+        (
+            ProcessSpec::new(
+                "incus",
+                &[
+                    "config",
+                    "device",
+                    "override",
+                    "api",
+                    "root",
+                    "size=21474836480",
+                ],
+            ),
+            success(""),
+        ),
+        incus_read(&incus_listing(&updated)),
+    ];
+    extra.extend(incus_refresh());
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), extra).await;
+    edit_incus_root_disk(&mut app, &runtime, "20").await;
+    press(&mut app, "ctrl+a");
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("10 → 20"), "{screen}");
+    assert!(screen.contains("Live update"), "{screen}");
+    let requests = press(&mut app, "enter");
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("Root disk size (GiB): 20"), "{screen}");
+    assert!(screen.contains("Resource State: Running"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn an_instance_root_disk_is_set_in_place_and_a_container_may_shrink() {
+    let initial = incus_with_root_disk("container", true, "5GiB");
+    let updated = incus_with_root_disk("container", true, "3221225472");
+    let mut extra = vec![
+        incus_read(&incus_listing(&initial)),
+        (
+            ProcessSpec::new(
+                "incus",
+                &["config", "device", "set", "api", "root", "size=3221225472"],
+            ),
+            success(""),
+        ),
+        incus_read(&incus_listing(&updated)),
+    ];
+    extra.extend(incus_refresh());
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), extra).await;
+    edit_incus_root_disk(&mut app, &runtime, "3").await;
+    press(&mut app, "ctrl+a");
+    let requests = press(&mut app, "enter");
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("Root disk size (GiB): 3"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn shrinking_a_vm_root_disk_is_refused_before_provider_writes() {
+    let initial = incus_with_root_disk("virtual-machine", false, "10GiB");
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), vec![]).await;
+    edit_incus_root_disk(&mut app, &runtime, "8").await;
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(
+        screen.contains("Root disk size must be a size in GiB"),
+        "{screen}"
+    );
+    assert!(screen.contains("at least 10 GiB"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn a_vm_root_disk_without_a_size_cannot_go_below_the_incus_default() {
+    let initial = incus_with_root_disk("virtual-machine", false, "");
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), vec![]).await;
+    edit_incus_root_disk(&mut app, &runtime, "8").await;
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("at least 10 GiB"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn root_disk_errors_omit_byte_sized_minimums_and_increments() {
+    let initial = incus_with_root_disk("container", true, "5GiB");
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), vec![]).await;
+    edit_incus_root_disk(&mut app, &runtime, "lots").await;
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    let text = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        text.contains("Root disk size must be a size in GiB (for example 0.5 or 1.5)."),
+        "{screen}"
+    );
+    assert!(!text.contains("0.000"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn an_unreadable_root_disk_size_is_shown_read_only_without_blocking_settings() {
+    let initial = incus_with_root_disk("container", true, "1PB");
+    let (mut app, runtime, cli) = incus_app(&incus_listing(&initial), vec![]).await;
+    let requests = open_settings(&mut app);
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 160, 32);
+    let text = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(screen.contains("CPU count or IDs: 2"), "{screen}");
+    assert!(text.contains("Root disk size: 1PB"), "{screen}");
+    cli.assert_exhausted();
+}
+
 #[tokio::test]
 async fn a_stopped_incus_vm_stays_stopped_after_configuration_changes() {
     let initial = r#"[{"name":"api","type":"virtual-machine","status":"Stopped","expanded_config":{"limits.cpu":"sockets=1,cores=2","limits.memory":"512MiB"}}]"#;
@@ -1226,6 +1381,57 @@ async fn tart_stopped_vm_remains_stopped_after_memory_changes() {
     cli.assert_exhausted();
 }
 
+fn edit_tart_root_disk(app: &mut App, value: &str) {
+    press(app, "down");
+    press(app, "down");
+    edit_selected_field(app, value);
+}
+
+const TART_STOPPED_WITH_DISK: &str =
+    r#"{"CPU":2,"Memory":4096,"Disk":50,"Running":false,"State":"stopped"}"#;
+
+#[tokio::test]
+async fn tart_grows_the_disk_of_a_stopped_vm() {
+    let updated = TART_STOPPED_WITH_DISK.replace("50", "80");
+    let (mut app, runtime, cli) = tart_app(
+        TART_STOPPED_WITH_DISK,
+        vec![
+            tart_read(TART_STOPPED_WITH_DISK),
+            (
+                ProcessSpec::new("tart", &["set", "--disk-size", "80", "--", "mac"]),
+                success(""),
+            ),
+            tart_read(&updated),
+            (
+                ProcessSpec::new("tart", &["list", "--format", "json"]),
+                success(&TART_LIST.replace("running", "stopped")),
+            ),
+        ],
+    )
+    .await;
+    edit_tart_root_disk(&mut app, "80");
+    press(&mut app, "ctrl+a");
+    assert!(render_to_text(app.state(), 180, 36).contains("50 → 80"));
+    let requests = press(&mut app, "enter");
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(screen.contains("Root disk size (GB): 80"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
+async fn tart_refuses_to_shrink_a_disk_before_provider_writes() {
+    let (mut app, _, cli) = tart_app(TART_STOPPED_WITH_DISK, vec![]).await;
+    edit_tart_root_disk(&mut app, "40");
+    assert!(press(&mut app, "ctrl+a").is_empty());
+    let screen = render_to_text(app.state(), 180, 36);
+    assert!(
+        screen.contains("Root disk size (GB) must be a whole number from 50"),
+        "{screen}"
+    );
+    cli.assert_exhausted();
+}
+
 #[tokio::test]
 async fn tart_rejected_native_minimum_preserves_draft_and_restarts_the_vm() {
     let (mut app, runtime, cli) = tart_app(
@@ -1455,7 +1661,7 @@ async fn tart_separates_editable_settings_from_read_only_details_and_skips_their
     assert!(screen.contains("Editable settings"), "{screen}");
     assert!(screen.contains("Read-only settings"), "{screen}");
     assert!(text.contains("OS: darwin"), "{screen}");
-    assert!(text.contains("Disk capacity (GB): 80"), "{screen}");
+    assert!(text.contains("Root disk size (GB): 80"), "{screen}");
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 32)).unwrap();
     let drawn = terminal
         .draw(|frame| tuivir::presentation::render(app.state(), frame))
@@ -1478,13 +1684,11 @@ async fn tart_separates_editable_settings_from_read_only_details_and_skips_their
         "Section heading should stand out from muted labels"
     );
     assert!(heading.modifier.contains(ratatui::style::Modifier::BOLD));
-    press(&mut app, "down");
-    press(&mut app, "down");
-    edit_selected_field(&mut app, "8");
+    edit_tart_root_disk(&mut app, "90");
     let screen = render_to_text(app.state(), 160, 32);
     let text = screen.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(screen.contains("Memory (GiB): 4 → 8"), "{screen}");
-    assert!(text.contains("Disk capacity (GB): 80"), "{screen}");
+    assert!(screen.contains("Root disk size (GB): 80 → 90"), "{screen}");
+    assert!(text.contains("OS: darwin"), "{screen}");
     cli.assert_exhausted();
 }
 
