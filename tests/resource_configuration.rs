@@ -740,6 +740,26 @@ async fn incus_configuration_shows_the_root_disk_size_in_gib() {
 }
 
 #[tokio::test]
+async fn a_root_disk_name_with_a_pointer_escape_is_shown_once() {
+    let root = serde_json::json!({"path": "/", "pool": "default", "type": "disk", "size": "10GiB"});
+    let initial = serde_json::json!({
+        "name": "api",
+        "type": "container",
+        "status": "Running",
+        "expanded_config": {"limits.cpu": "2", "limits.memory": "1GiB"},
+        "devices": {},
+        "expanded_devices": {"boot~disk": root},
+    });
+    let (mut app, runtime, cli) = incus_app(&listing(&initial), vec![]).await;
+    let requests = open_settings(&mut app);
+    drive(&mut app, &runtime, requests).await;
+    let screen = render_to_text(app.state(), 160, 32);
+    assert!(screen.contains("Root disk size (GiB): 10"), "{screen}");
+    assert!(!screen.contains("boot~disk.size"), "{screen}");
+    cli.assert_exhausted();
+}
+
+#[tokio::test]
 async fn growing_a_profile_root_disk_overrides_it_on_the_running_vm() {
     let initial = incus_with_root_disk("virtual-machine", false, "10GiB");
     let updated = incus_with_root_disk("virtual-machine", true, "21474836480");

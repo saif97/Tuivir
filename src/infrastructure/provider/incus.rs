@@ -470,8 +470,11 @@ impl ProviderWorkspace for IncusWorkspace {
             if row.get("expanded_devices").is_some() {
                 excluded.push("/devices");
             }
-            let root_size_path =
-                root.map(|(device, ..)| format!("/expanded_devices/{device}/size"));
+            let root_size_path = root.map(|(device, ..)| {
+                // JSON Pointer escaping, matching `append_native_fields`.
+                let device = device.replace('~', "~0").replace('/', "~1");
+                format!("/expanded_devices/{device}/size")
+            });
             if let Some(path) = &root_size_path {
                 excluded.push(path);
             }
