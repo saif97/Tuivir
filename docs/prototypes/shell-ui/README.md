@@ -4,12 +4,14 @@ Throwaway work that lives only on the `prototype/shell-ui` branch. Do not merge 
 
 **Question:** what should Tuivir's overall shell look like?
 
-**Answer so far:** variant **E · Recommended**. It is B's borderless, tinted stack with A's breadcrumb line and `:` command palette. D, the home dashboard, needs more design work and is out of scope for now.
+**Answer:** variant **F · Framed**. It has one background and thin rounded frames, with titles and counts set in the border, in the style of a modern lazygit. Side frames always fill the column. The `:` palette and breadcrumbs from A/E remain wanted (#143). D, the home dashboard, is deferred.
+
+Round 1's pick, E (borderless tinted surfaces), was rejected after review: it read as grey slabs with too much muted text.
 
 ## Run it
 
 ```sh
-cargo run --example prototype_shell_ui -- --variant E
+cargo run --example prototype_shell_ui -- --variant F
 # ←/→ variant · t theme · ↑/↓ row · Tab panel · [ ] detail tab · 1-5 provider
 # Enter focus details · : palette · d confirm · ? help · H home (E) · q quit
 ```
@@ -25,11 +27,26 @@ The example uses fake data and touches no Provider. `tests/prototype_shell_basel
 | `B-refined-stack.png` | Today's layout, borderless, on tinted surfaces |
 | `C-columns.png` | yazi-style Miller columns |
 | `D-home-dashboard.png` | Provider cards and an activity feed |
-| `E-recommended.png` | **The chosen direction** |
+| `E-recommended.png` | Round-1 pick (rejected): tinted surfaces |
+| `F-framed.png` | **The chosen direction** |
+| `F-framed-100x24.png` | F on a small terminal: panels shrink and tabs collapse |
+| `F-framed-tokyo.png` | F in Tokyo Night |
+| `G-sidebar.png`, `H-table.png` | Round-2 alternatives |
 | `E-palette.png` | `:` command palette in E |
 | `B-confirm.png`, `C-help.png`, `A-palette.png` | Shared overlays |
 
-## Decisions from review (2026-12-08)
+## Decisions from review, round 2 (2026-12-08)
+
+The user chose **F · Framed**:
+- One app background. Thin rounded frames in a single line colour, so every corner matches.
+- Titles sit in the top border (`╭ 1 Containers ──── 2/7 ╮`). The focused frame's border and title use the accent colour, and the title is bold.
+- Detail View Tabs sit in the details frame's top border (`Overview ─ Logs ─ Stats`), with the active tab in bold accent. On a narrow pane they collapse to the active tab (`Logs 2/6`).
+- Details header in the border: Resource name plus a state chip. The meta line underneath reads `image · status · ports`.
+- **Side frames fill the column** (lazydocker/lazygit). Each Resource Panel gets the rows its content needs, and spare rows are shared evenly, so there is no dead space below the stack. When space is short, panels shrink from the bottom up but keep a title and one row.
+- Selection: a tinted row, bold in the focused frame. Unfocused frames keep a faint tint.
+- Footer: a key letter in the accent colour followed by a lower-case description; `: command  ? help` on the right.
+
+## Decisions from review, round 1 (2026-12-08)
 
 The user kept:
 - Tinted surfaces instead of borders.
