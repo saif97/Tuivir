@@ -2173,12 +2173,15 @@ fn dashboard(buf: &mut Buffer, area: Rect, app: &App, t: &Theme) {
 
 type Draw = fn(&mut Buffer, Rect, &App, &Theme);
 /// (key, name, default theme index, renderer)
-const VARIANTS: [(&str, &str, usize, Draw); 5] = [
+const VARIANTS: [(&str, &str, usize, Draw); 8] = [
     ("A", "Command center", 0, command_center),
     ("B", "Refined stack", 1, refined),
     ("C", "Columns", 2, columns),
     ("D", "Home dashboard", 3, dashboard),
     ("E", "Recommended", 1, recommended),
+    ("F", "Framed", 1, framed),
+    ("G", "Sidebar", 1, sidebar),
+    ("H", "Table", 1, table),
 ];
 
 fn draw(buf: &mut Buffer, area: Rect, app: &App, theme: Option<usize>) {
@@ -2233,7 +2236,11 @@ fn main() -> io::Result<()> {
             .map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))
             .unwrap_or((160u16, 48u16));
         app.tick = 40;
-        let shots: [(&str, usize, Overlay, bool); 10] = [
+        let shots: [(&str, usize, Overlay, bool); 14] = [
+            ("F", 5, Overlay::None, false),
+            ("G", 6, Overlay::None, false),
+            ("H", 7, Overlay::None, false),
+            ("F-tokyo", 5, Overlay::None, false),
             ("E", 4, Overlay::None, false),
             ("E-palette", 4, Overlay::Palette, false),
             ("E-home", 4, Overlay::None, true),
@@ -2250,6 +2257,11 @@ fn main() -> io::Result<()> {
             app.overlay = ov;
             // for E, the flag means "home screen"; elsewhere it focuses details
             app.home = v == 4 && df;
+            let theme = if file.ends_with("-tokyo") {
+                Some(0)
+            } else {
+                theme
+            };
             app.details_focused = df && v != 4;
             let area = Rect::new(0, 0, w, h);
             let mut buf = Buffer::empty(area);
@@ -2369,4 +2381,714 @@ fn dump(buf: &Buffer) -> String {
         out.push('\n');
     }
     out
+}
+
+// ───────────────────────────── round 2: three whole-shell directions ─────────────────────────────
+// Feedback on E: grey slabs, too much muted text, weak header, floating details.
+
+/// Right-hand cell of a list row: sparkline for busy rows, state or size otherwise.
+fn row_tail(
+    buf: &mut Buffer,
+    right: u16,
+    y: u16,
+    item: &Item,
+    k: usize,
+    app: &App,
+    t: &Theme,
+    bg: Color,
+) {
+    let i = &t.ink;
+    if item.load > 0.0 {
+        spark(
+            buf,
+            right - 7,
+            y,
+            7,
+            item.load,
+            k,
+            app.tick,
+            fade(i.accent, bg, 0.85),
+            bg,
+        );
+    } else if item.state != St::Plain {
+        text_r(
+            buf,
+            right,
+            y,
+            item.state.label(),
+            fade(state_fg(item.state, t), bg, 0.75),
+        );
+    } else {
+        text_r(buf, right, y, item.status, i.faint);
+    }
+}
+fn chip(buf: &mut Buffer, x: u16, y: u16, s: &str, c: Color, on: Color) -> u16 {
+    text_s(
+        buf,
+        x,
+        y,
+        &format!(" {s} "),
+        Style::new()
+            .fg(c)
+            .bg(fade(c, on, 0.2))
+            .add_modifier(Modifier::BOLD),
+        u16::MAX,
+    )
+}
+fn footer_keys(buf: &mut Buffer, area: Rect, y: u16, app: &App, t: &Theme) {
+    let i = &t.ink;
+    let mut x = area.x + 2;
+    for (k, d) in app.hints() {
+        let x2 = bold(buf, x, y, k, i.accent);
+        x = text(buf, x2 + 1, y, &d.to_lowercase(), i.dim) + 3;
+    }
+    let rx = text_r(buf, area.right() - 2, y, "help", i.dim);
+    let rx = text_r(buf, rx - 1, y, "?", i.accent);
+    let rx = text_r(buf, rx - 3, y, "command", i.dim);
+    text_r(buf, rx - 1, y, ":", i.accent);
+}
+
+// ── F · Framed: one background, thin rounded frames with titles set in the border (lazygit, modern)
+
+fn framed(buf: &mut Buffer, area: Rect, app: &App, t: &Theme) {
+    fill(buf, area, t.base);
+    let i = &t.ink;
+    let y0 = area.y;
+    let mut x = bold(buf, area.x + 2, y0, "tuivir", i.accent) + 3;
+    for (k, p) in app.providers.iter().enumerate() {
+        if k == app.provider {
+            x = text_s(
+                buf,
+                x,
+                y0,
+                &format!(" {} ", p.name),
+                Style::new()
+                    .fg(t.base)
+                    .bg(i.accent)
+                    .add_modifier(Modifier::BOLD),
+                u16::MAX,
+            ) + 1;
+        } else {
+            x = text(buf, x + 1, y0, p.name, i.dim) + 2;
+        }
+    }
+    let rx = text_r(buf, area.right() - 2, y0, app.prov().version, i.faint);
+    if !app.prov().target.is_empty() {
+        text_r(buf, rx - 2, y0, app.prov().target, i.dim);
+    }
+
+    let body = Rect::new(
+        area.x + 1,
+        y0 + 1,
+        area.width - 2,
+        area.height.saturating_sub(3),
+    );
+    let [left, right] = Layout::horizontal([Percentage(36), Fill(1)])
+        .spacing(1)
+        .areas(body);
+    // lazydocker/lazygit: the frames always fill the column. Each panel gets the rows its
+    // content needs, and the spare rows are shared out so no dead space sits below them.
+    let heights = side_heights(
+        app.prov()
+            .panels
+            .iter()
+            .map(|p| p.items.len() as u16 + 2)
+            .collect(),
+        left.height,
+    );
+    let mut y = left.y;
+    for (pi, panel) in app.prov().panels.iter().enumerate() {
+        let h = heights[pi];
+        if h < 3 {
+            break;
+        }
+        let r = Rect::new(left.x, y, left.width, h);
+        let focused = pi == app.panel && !app.details_focused;
+        frame(buf, r, if focused { i.accent } else { t.line }, t.base);
+        let x = text(buf, r.x + 1, r.y, " ", i.fg);
+        let x = text(
+            buf,
+            x,
+            r.y,
+            &format!("{} ", pi + 1),
+            if focused { i.accent } else { i.faint },
+        );
+        let x = if focused {
+            bold(buf, x, r.y, panel.name, i.fg)
+        } else {
+            text(buf, x, r.y, panel.name, i.dim)
+        };
+        text(buf, x, r.y, " ", i.fg);
+        let running = panel
+            .items
+            .iter()
+            .filter(|it| it.state == St::Running)
+            .count();
+        let meta = if panel.items.iter().any(|it| it.state != St::Plain) {
+            format!(" {running}/{} ", panel.items.len())
+        } else {
+            format!(" {} ", panel.items.len())
+        };
+        text_r(
+            buf,
+            r.right() - 1,
+            r.y,
+            &meta,
+            if focused { i.dim } else { i.faint },
+        );
+        let selected = app.row[pi].min(panel.items.len().saturating_sub(1));
+        for (k, item) in panel.items.iter().enumerate() {
+            let yy = r.y + 1 + k as u16;
+            if yy + 1 >= r.bottom() {
+                break;
+            }
+            let sel = k == selected;
+            let bg = if sel && focused {
+                fade(i.accent, t.base, 0.22)
+            } else if sel {
+                fade(t.raised, t.base, 0.45)
+            } else {
+                t.base
+            };
+            if sel {
+                fill(buf, Rect::new(r.x + 1, yy, r.width - 2, 1), bg);
+            }
+            put(
+                buf,
+                r.x + 2,
+                yy,
+                state_glyph(item.state),
+                state_fg(item.state, t),
+                None,
+            );
+            let fg = if sel && focused {
+                i.fg
+            } else if matches!(item.state, St::Stopped | St::Created) {
+                i.dim
+            } else {
+                i.fg
+            };
+            text_s(
+                buf,
+                r.x + 4,
+                yy,
+                item.name,
+                Style::new().fg(fg).add_modifier(if sel && focused {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+                r.width.saturating_sub(16),
+            );
+            row_tail(buf, r.right() - 2, yy, item, k, app, t, bg);
+        }
+        y += h;
+    }
+
+    // details frame, tabs in the border like lazygit's sub-tabs
+    let df = app.details_focused;
+    frame(buf, right, if df { i.accent } else { t.line }, t.base);
+    let item = app.item();
+    let x = text(buf, right.x + 1, right.y, " ", i.fg);
+    let x = bold(buf, x, right.y, item.name, i.fg);
+    let mut title_end = text(buf, x, right.y, " ", i.fg);
+    if item.state != St::Plain {
+        let x = chip(
+            buf,
+            title_end,
+            right.y,
+            item.state.label(),
+            state_fg(item.state, t),
+            t.base,
+        );
+        title_end = text(buf, x, right.y, " ", i.fg);
+    }
+    // Tabs fill leftwards from the right; on a narrow pane, keep the active tab and
+    // drop the rest rather than overrun the title.
+    let tabs = app.prov().tabs;
+    let all: u16 = tabs.iter().map(|s| s.chars().count() as u16 + 3).sum();
+    let narrow = title_end + all + 2 > right.right();
+    let mut tx = right.right() - 2;
+    for (k, tab) in tabs.iter().enumerate().rev() {
+        if narrow && k != app.tab {
+            continue;
+        }
+        let s = if narrow {
+            format!(" {tab} {}/{} ", app.tab + 1, tabs.len())
+        } else {
+            format!(" {tab} ")
+        };
+        if tx < title_end + s.chars().count() as u16 + 1 {
+            break;
+        }
+        tx -= s.chars().count() as u16;
+        if k == app.tab {
+            text_s(
+                buf,
+                tx,
+                right.y,
+                &s,
+                Style::new().fg(i.accent).add_modifier(Modifier::BOLD),
+                u16::MAX,
+            );
+        } else {
+            text(buf, tx, right.y, &s, i.faint);
+        }
+        if k > 0 {
+            tx -= 1;
+            put(buf, tx, right.y, "─", t.line, None);
+        }
+    }
+    let d = inner(right, 2, 1);
+    let meta = [item.sub, item.status, item.extra]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join("  ·  ");
+    text(buf, d.x, d.y, &meta, i.dim);
+    content(
+        buf,
+        Rect::new(d.x, d.y + 2, d.width, d.height.saturating_sub(2)),
+        app,
+        &ink_on(t, t.base),
+    );
+    footer_keys(buf, area, area.bottom() - 1, app, t);
+}
+
+/// Split `total` rows across side panels: everyone gets what they need, spare rows are
+/// shared evenly (remainder to the first panels). When space is short, panels shrink
+/// from the bottom up but keep at least a title and one row.
+fn side_heights(want: Vec<u16>, total: u16) -> Vec<u16> {
+    let need: u16 = want.iter().sum();
+    let n = want.len() as u16;
+    if need <= total {
+        let spare = total - need;
+        return want
+            .iter()
+            .enumerate()
+            .map(|(k, w)| w + spare / n + u16::from((k as u16) < spare % n))
+            .collect();
+    }
+    let mut h = want.clone();
+    let mut over = need - total;
+    for k in (0..h.len()).rev() {
+        let cut = over.min(h[k].saturating_sub(3));
+        h[k] -= cut;
+        over -= cut;
+    }
+    h
+}
+
+// ── G · Sidebar: one continuous sidebar (providers + panels), an open content area (Linear / Raycast)
+
+fn sidebar(buf: &mut Buffer, area: Rect, app: &App, t: &Theme) {
+    fill(buf, area, t.base);
+    let i = &t.ink;
+    let side = Rect::new(area.x, area.y, 36.min(area.width / 3), area.height);
+    fill(buf, side, t.surface);
+    let sx = side.x + 2;
+    let sw = side.width - 4;
+    let mut y = side.y + 1;
+    bold(buf, sx, y, "◆ tuivir", i.accent);
+    y += 2;
+    for (k, p) in app.providers.iter().enumerate() {
+        let on = k == app.provider;
+        if on {
+            fill(buf, Rect::new(side.x, y, side.width, 1), t.raised);
+        }
+        let (run, _) = count_running(p);
+        put(buf, sx, y, "●", if run > 0 { i.ok } else { i.faint }, None);
+        if on {
+            bold(buf, sx + 2, y, p.name, i.fg)
+        } else {
+            text(buf, sx + 2, y, p.name, i.dim)
+        };
+        text_r(buf, sx + sw, y, &format!("{}", k + 1), i.faint);
+        y += 1;
+    }
+    y += 1;
+    hline(buf, sx, y, sw, "─", fade(t.line, t.surface, 0.6));
+    y += 2;
+    for (pi, panel) in app.prov().panels.iter().enumerate() {
+        if y + 2 > side.bottom() {
+            break;
+        }
+        let focused = pi == app.panel && !app.details_focused;
+        let x = if focused {
+            bold(buf, sx, y, panel.name, i.fg)
+        } else {
+            bold(buf, sx, y, panel.name, i.dim)
+        };
+        let running = panel
+            .items
+            .iter()
+            .filter(|it| it.state == St::Running)
+            .count();
+        if panel.items.iter().any(|it| it.state != St::Plain) && running > 0 {
+            chip(buf, x + 1, y, &running.to_string(), i.ok, t.surface);
+        }
+        text_r(buf, sx + sw, y, &panel.items.len().to_string(), i.faint);
+        y += 1;
+        let selected = app.row[pi].min(panel.items.len().saturating_sub(1));
+        for (k, item) in panel.items.iter().enumerate() {
+            if y >= side.bottom() - 1 {
+                break;
+            }
+            let sel = k == selected;
+            let bg = if sel && focused {
+                t.raised
+            } else if sel {
+                fade(t.raised, t.surface, 0.5)
+            } else {
+                t.surface
+            };
+            if sel {
+                fill(buf, Rect::new(side.x, y, side.width, 1), bg);
+                if focused {
+                    put(buf, side.x, y, "▌", i.accent, Some(bg));
+                }
+            }
+            put(
+                buf,
+                sx + 1,
+                y,
+                state_glyph(item.state),
+                state_fg(item.state, t),
+                None,
+            );
+            let fg = if sel && focused {
+                i.fg
+            } else if matches!(item.state, St::Stopped | St::Created) {
+                i.faint
+            } else {
+                i.dim
+            };
+            text_s(
+                buf,
+                sx + 3,
+                y,
+                item.name,
+                Style::new().fg(fg).add_modifier(if sel && focused {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+                sw.saturating_sub(12),
+            );
+            row_tail(buf, sx + sw, y, item, k, app, t, bg);
+            y += 1;
+        }
+        y += 1;
+    }
+
+    // content
+    let c = Rect::new(
+        side.right() + 4,
+        area.y + 1,
+        area.width.saturating_sub(side.width + 8),
+        area.height.saturating_sub(3),
+    );
+    let item = app.item();
+    let trail = format!("{}  ›  {}", app.prov().name, app.panel().name);
+    text(buf, c.x, c.y, &trail, i.faint);
+    if !app.prov().target.is_empty() {
+        text_r(
+            buf,
+            c.right(),
+            c.y,
+            &format!("{}  ·  {}", app.prov().target, app.prov().version),
+            i.faint,
+        );
+    }
+    let y = c.y + 2;
+    put(
+        buf,
+        c.x,
+        y,
+        state_glyph(item.state),
+        state_fg(item.state, t),
+        None,
+    );
+    let x = bold(buf, c.x + 2, y, item.name, i.fg) + 2;
+    if item.state != St::Plain {
+        chip(
+            buf,
+            x,
+            y,
+            item.state.label(),
+            state_fg(item.state, t),
+            t.base,
+        );
+    }
+    let meta = [item.sub, item.status, item.extra]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join("   ·   ");
+    text(buf, c.x + 2, y + 1, &meta, i.dim);
+    // segmented tabs
+    let ty = y + 3;
+    let mut x = c.x;
+    let total: u16 = app
+        .prov()
+        .tabs
+        .iter()
+        .map(|s| s.chars().count() as u16 + 4)
+        .sum();
+    fill(buf, Rect::new(c.x, ty, total, 1), t.mantle);
+    for (k, tab) in app.prov().tabs.iter().enumerate() {
+        let s = format!("  {tab}  ");
+        x = if k == app.tab {
+            text_s(
+                buf,
+                x,
+                ty,
+                &s,
+                Style::new()
+                    .fg(i.fg)
+                    .bg(t.raised)
+                    .add_modifier(Modifier::BOLD),
+                u16::MAX,
+            )
+        } else {
+            text_s(
+                buf,
+                x,
+                ty,
+                &s,
+                Style::new().fg(i.faint).bg(t.mantle),
+                u16::MAX,
+            )
+        };
+    }
+    let card = Rect::new(c.x, ty + 2, c.width, c.bottom().saturating_sub(ty + 2));
+    fill(buf, card, t.mantle);
+    content(buf, inner(card, 2, 1), app, &ink_on(t, t.mantle));
+    if !app.details_focused {
+        dim(buf, card, t.mantle, 0.85);
+    }
+    footer_keys(
+        buf,
+        Rect::new(
+            side.right() + 2,
+            area.y,
+            area.width - side.width - 2,
+            area.height,
+        ),
+        area.bottom() - 1,
+        app,
+        t,
+    );
+}
+
+// ── H · Table: denser left pane with real columns and section rules; details as one card
+
+fn table(buf: &mut Buffer, area: Rect, app: &App, t: &Theme) {
+    fill(buf, area, t.base);
+    let i = &t.ink;
+    let y0 = area.y;
+    let mut x = bold(buf, area.x + 2, y0, "tuivir", i.accent) + 4;
+    hline(
+        buf,
+        area.x,
+        y0 + 1,
+        area.width,
+        "─",
+        fade(t.line, t.base, 0.7),
+    );
+    for (k, p) in app.providers.iter().enumerate() {
+        let w = p.name.chars().count() as u16;
+        if k == app.provider {
+            bold(buf, x, y0, p.name, i.fg);
+            hline(buf, x, y0 + 1, w, "━", i.accent);
+        } else {
+            text(buf, x, y0, p.name, i.dim);
+        }
+        x += w + 4;
+    }
+    let rx = text_r(buf, area.right() - 2, y0, app.prov().version, i.faint);
+    if !app.prov().target.is_empty() {
+        text_r(buf, rx - 2, y0, app.prov().target, i.dim);
+    }
+
+    let body = Rect::new(
+        area.x + 2,
+        y0 + 3,
+        area.width - 4,
+        area.height.saturating_sub(5),
+    );
+    let [left, right] = Layout::horizontal([Percentage(55), Fill(1)])
+        .spacing(3)
+        .areas(body);
+    let cols = [(0u16, "Name"), (22, "Image"), (44, "Status")];
+    let cw = left.width;
+    let mut y = left.y;
+    for (pi, panel) in app.prov().panels.iter().enumerate() {
+        if y + 2 > left.bottom() {
+            break;
+        }
+        let focused = pi == app.panel && !app.details_focused;
+        let x = text(
+            buf,
+            left.x,
+            y,
+            &format!("{}", pi + 1),
+            if focused { i.accent } else { i.faint },
+        ) + 2;
+        let x = if focused {
+            bold(buf, x, y, panel.name, i.fg)
+        } else {
+            bold(buf, x, y, panel.name, i.dim)
+        } + 1;
+        let x = text(buf, x, y, &panel.items.len().to_string(), i.faint) + 2;
+        hline(
+            buf,
+            x,
+            y,
+            left.right().saturating_sub(x),
+            "─",
+            fade(t.line, t.base, 0.6),
+        );
+        y += 1;
+        if pi == 0 {
+            for (cx, h) in cols {
+                text(buf, left.x + 2 + cx, y, h, i.faint);
+            }
+            text_r(buf, left.right(), y, "CPU", i.faint);
+            y += 1;
+        }
+        let selected = app.row[pi].min(panel.items.len().saturating_sub(1));
+        for (k, item) in panel.items.iter().enumerate() {
+            if y >= left.bottom() {
+                break;
+            }
+            let sel = k == selected;
+            let bg = if sel && focused {
+                fade(i.accent, t.base, 0.2)
+            } else if sel {
+                fade(t.raised, t.base, 0.45)
+            } else {
+                t.base
+            };
+            if sel {
+                fill(buf, Rect::new(left.x, y, cw, 1), bg);
+                if focused {
+                    put(buf, left.x, y, "▌", i.accent, Some(bg));
+                }
+            }
+            put(
+                buf,
+                left.x + 2,
+                y,
+                state_glyph(item.state),
+                state_fg(item.state, t),
+                None,
+            );
+            let fg = if sel && focused {
+                i.fg
+            } else if matches!(item.state, St::Stopped | St::Created) {
+                i.dim
+            } else {
+                i.fg
+            };
+            text_s(
+                buf,
+                left.x + 4,
+                y,
+                item.name,
+                Style::new().fg(fg).add_modifier(if sel && focused {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+                18,
+            );
+            textn(buf, left.x + 2 + 22, y, item.sub, i.dim, 20);
+            textn(
+                buf,
+                left.x + 2 + 44,
+                y,
+                item.status,
+                fade(state_fg(item.state, t), bg, 0.85),
+                cw.saturating_sub(56),
+            );
+            if item.load > 0.0 {
+                spark(
+                    buf,
+                    left.right() - 8,
+                    y,
+                    8,
+                    item.load,
+                    k,
+                    app.tick,
+                    fade(i.accent, bg, 0.85),
+                    bg,
+                );
+            }
+            y += 1;
+        }
+        y += 1;
+    }
+
+    // details card
+    fill(buf, right, t.surface);
+    let d = inner(right, 3, 1);
+    let item = app.item();
+    put(
+        buf,
+        d.x,
+        d.y,
+        state_glyph(item.state),
+        state_fg(item.state, t),
+        None,
+    );
+    let x = bold(buf, d.x + 2, d.y, item.name, i.fg) + 2;
+    if item.state != St::Plain {
+        chip(
+            buf,
+            x,
+            d.y,
+            item.state.label(),
+            state_fg(item.state, t),
+            t.surface,
+        );
+    }
+    let kv = [
+        ("Image", item.sub),
+        ("Status", item.status),
+        ("Ports", item.extra),
+    ];
+    let mut yy = d.y + 2;
+    for (k, v) in kv {
+        if !v.is_empty() {
+            text(buf, d.x, yy, k, i.faint);
+            textn(buf, d.x + 9, yy, v, i.fg, d.width.saturating_sub(9));
+            yy += 1;
+        }
+    }
+    let ty = yy + 1;
+    let mut x = d.x;
+    hline(buf, d.x, ty + 1, d.width, "─", fade(t.line, t.surface, 0.6));
+    for (k, tab) in app.prov().tabs.iter().enumerate() {
+        let w = tab.chars().count() as u16;
+        if x + w > d.right() {
+            break;
+        }
+        if k == app.tab {
+            bold(buf, x, ty, tab, i.fg);
+            hline(buf, x, ty + 1, w, "━", i.accent);
+        } else {
+            text(buf, x, ty, tab, i.faint);
+        }
+        x += w + 3;
+    }
+    content(
+        buf,
+        Rect::new(d.x, ty + 3, d.width, d.bottom().saturating_sub(ty + 3)),
+        app,
+        &ink_on(t, t.surface),
+    );
+    footer_keys(buf, area, area.bottom() - 1, app, t);
 }
