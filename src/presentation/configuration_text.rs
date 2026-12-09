@@ -10,8 +10,9 @@ use ratatui::{
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use super::render::{ThemeRole, themed_style};
+use super::theme::ThemeRole;
 use crate::application::ConfigurationDraft;
+use crate::application::Theme;
 
 pub(super) struct ConfigurationText {
     pub lines: Vec<Line<'static>>,
@@ -111,6 +112,7 @@ fn wrap(text: &str, width: usize) -> Vec<Chunk> {
 }
 
 fn value_spans(
+    theme: Theme,
     draft: &ConfigurationDraft,
     field: usize,
     value: &str,
@@ -143,7 +145,7 @@ fn value_spans(
         Span::styled(
             text,
             if selected {
-                super::render::selection_style()
+                theme.selection(true)
             } else {
                 ratatui::style::Style::default()
             },
@@ -152,7 +154,7 @@ fn value_spans(
     .collect()
 }
 
-pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationText {
+pub(super) fn prepare(theme: Theme, draft: &ConfigurationDraft, area: Rect) -> ConfigurationText {
     let mut result = ConfigurationText {
         lines: Vec::new(),
         values: Vec::new(),
@@ -171,7 +173,7 @@ pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTe
         result.lines.extend(
             wrap(&error, width)
                 .into_iter()
-                .map(|chunk| Line::styled(chunk.text, themed_style(ThemeRole::Error))),
+                .map(|chunk| Line::styled(chunk.text, theme.style(ThemeRole::Error))),
         );
     }
     let fields: Vec<_> = actual
@@ -189,7 +191,7 @@ pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTe
         for chunk in wrap(&format!("{heading}{rule}"), width) {
             result.lines.push(Line::styled(
                 chunk.text,
-                themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
+                theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
             ));
         }
         let stacked = width < 50;
@@ -211,7 +213,7 @@ pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTe
             if stacked {
                 result.lines.extend(
                     labels.iter().map(|chunk| {
-                        Line::styled(chunk.text.clone(), themed_style(ThemeRole::Muted))
+                        Line::styled(chunk.text.clone(), theme.style(ThemeRole::Muted))
                     }),
                 );
             }
@@ -229,11 +231,12 @@ pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTe
                     labels.get(row).map_or("", |chunk| chunk.text.as_str())
                 };
                 let mut spans = vec![
-                    Span::styled(label.to_owned(), themed_style(ThemeRole::Muted)),
+                    Span::styled(label.to_owned(), theme.style(ThemeRole::Muted)),
                     Span::raw(" ".repeat(value_column.saturating_sub(label.width()))),
                 ];
                 if let Some(chunk) = values.next() {
                     spans.extend(value_spans(
+                        theme,
                         draft,
                         index,
                         &field.value,
@@ -259,7 +262,7 @@ pub(super) fn prepare(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTe
     result.lines.extend(
         wrap(&actual.notice, width)
             .into_iter()
-            .map(|chunk| Line::styled(chunk.text, themed_style(ThemeRole::Muted))),
+            .map(|chunk| Line::styled(chunk.text, theme.style(ThemeRole::Muted))),
     );
     result
 }
@@ -292,8 +295,12 @@ impl ConfigurationValueRegion {
     }
 }
 
-pub(super) fn layout(draft: &ConfigurationDraft, area: Rect) -> ConfigurationTextLayout {
-    let text = prepare(draft, area);
+pub(super) fn layout(
+    theme: Theme,
+    draft: &ConfigurationDraft,
+    area: Rect,
+) -> ConfigurationTextLayout {
+    let text = prepare(theme, draft, area);
     let scroll_limit = text
         .lines
         .len()

@@ -237,3 +237,30 @@ fn narrow_details_show_only_the_active_tab_with_its_original_click_index() {
         Some(Command::ActivateDetailView(1))
     );
 }
+
+#[test]
+fn the_mocha_shell_uses_one_background_and_tints_the_focused_selection() {
+    let app = workspace(&[1, 1]);
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24));
+    let panes = layout.panes.unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    terminal.draw(|frame| render(app.state(), frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(99, 23)].bg, ratatui::style::Color::Rgb(30, 30, 46));
+    assert_eq!(
+        buffer[(panes.resources.x, panes.resources.y)].fg,
+        ratatui::style::Color::Rgb(137, 180, 250)
+    );
+    let row = panes.resource_rows[0][0].1;
+    assert_eq!(
+        buffer[(row.x + 3, row.y)].bg,
+        ratatui::style::Color::Rgb(53, 63, 91)
+    );
+    assert!(buffer[(row.x + 3, row.y)].modifier.contains(Modifier::BOLD));
+    let other = panes.resource_rows[1][0].1;
+    assert!(
+        !buffer[(other.x + 3, other.y)]
+            .modifier
+            .contains(Modifier::BOLD)
+    );
+}

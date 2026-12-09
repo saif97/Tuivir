@@ -110,6 +110,7 @@ fn operation_failure(
 
 #[derive(Default)]
 pub struct AppState {
+    pub theme: super::Theme,
     pub configuration_drafts: HashMap<(ProviderId, ResourceTarget), ConfigurationDraft>,
     pub providers: Vec<ProviderWorkspaceState>,
     pub focused_pane: FocusedPane,
@@ -425,6 +426,10 @@ impl App {
             pending_resource_shell_effects: Vec::new(),
             quit_is_ready: false,
         }
+    }
+
+    pub fn set_theme(&mut self, theme: super::Theme) {
+        self.state.theme = theme;
     }
 
     pub fn state(&self) -> &AppState {

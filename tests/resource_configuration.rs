@@ -1558,7 +1558,7 @@ async fn configuration_form_distinguishes_unsaved_values_and_shows_compact_contr
         "{screen}"
     );
     assert!(!screen.contains("Apply Configuration Draft"), "{screen}");
-    assert!(screen.contains("┌"), "{screen}");
+    assert!(screen.contains("╭"), "{screen}");
     press(&mut app, "enter");
     let screen = render_to_text(app.state(), 160, 28);
     assert!(screen.contains("Editing"), "{screen}");
@@ -2009,7 +2009,7 @@ async fn clicking_a_wrapped_read_only_value_copies_its_exact_original_string() {
     let backgrounds = tuivir::presentation::render_background_colours(app.state(), 150, 36);
     assert_eq!(
         backgrounds[row as usize][column as usize],
-        ratatui::style::Color::Blue,
+        ratatui::style::Color::Rgb(53, 63, 91),
         "Clicked value should be visibly selected"
     );
     press(&mut app, "y");

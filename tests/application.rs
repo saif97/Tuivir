@@ -1981,7 +1981,7 @@ fn a_delete_confirmation_is_a_raised_warning_surface() {
 
     assert_eq!(
         foreground_of(app.state(), 100, 24, "Confirm deletion"),
-        Color::Yellow
+        Color::Rgb(249, 226, 175)
     );
     assert_eq!(
         background_of(
@@ -1990,7 +1990,7 @@ fn a_delete_confirmation_is_a_raised_warning_surface() {
             24,
             "Press y/Enter to confirm or n/Esc to cancel."
         ),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2008,11 +2008,11 @@ fn help_and_failures_are_raised_semantic_surfaces() {
     );
     assert_eq!(
         foreground_of(help.state(), 100, 24, "Commands for api"),
-        Color::Blue
+        Color::Rgb(137, 180, 250)
     );
     assert_eq!(
         background_of(help.state(), 100, 24, "d  Delete"),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 
     let mut failed = App::new();
@@ -2028,11 +2028,11 @@ fn help_and_failures_are_raised_semantic_surfaces() {
     ));
     assert_eq!(
         foreground_of(failed.state(), 100, 24, "Command failed"),
-        Color::Red
+        Color::Rgb(243, 139, 168)
     );
     assert_eq!(
         background_of(failed.state(), 100, 24, "Press Esc to dismiss."),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2246,14 +2246,44 @@ fn resource_panel_keeps_its_navigation_shortcut_while_loading_or_unavailable() {
 #[test]
 fn each_resource_state_has_a_coloured_symbol_without_repeating_its_status_text() {
     for (state, status, symbol, colour) in [
-        (ResourceState::Running, "running", "●", Color::Green),
-        (ResourceState::Stopped, "exited", "○", Color::DarkGray),
-        (ResourceState::Paused, "paused", "‖", Color::Yellow),
-        (ResourceState::Transitioning, "restarting", "↻", Color::Blue),
-        (ResourceState::Broken, "dead", "✕", Color::Red),
+        (
+            ResourceState::Running,
+            "running",
+            "●",
+            Color::Rgb(166, 227, 161),
+        ),
+        (
+            ResourceState::Stopped,
+            "exited",
+            "○",
+            Color::Rgb(147, 153, 178),
+        ),
+        (
+            ResourceState::Paused,
+            "paused",
+            "‖",
+            Color::Rgb(249, 226, 175),
+        ),
+        (
+            ResourceState::Transitioning,
+            "restarting",
+            "↻",
+            Color::Rgb(137, 180, 250),
+        ),
+        (
+            ResourceState::Broken,
+            "dead",
+            "✕",
+            Color::Rgb(243, 139, 168),
+        ),
         // An unrecognised Provider status stays neutral rather than borrowing
         // the colour of a state Tuivir understands.
-        (ResourceState::Unknown, "teleporting", "?", Color::Reset),
+        (
+            ResourceState::Unknown,
+            "teleporting",
+            "?",
+            Color::Rgb(205, 214, 244),
+        ),
     ] {
         let mut app = App::new();
         let initial = refresh_request(app.update(docker_discovery().into_event()));
@@ -2294,7 +2324,10 @@ fn a_resource_name_is_left_uncoloured_by_its_resource_state() {
         snapshot(&[("container-a", "api", "nginx:1.27")]),
     );
 
-    assert_eq!(foreground_of(app.state(), 100, 24, "api"), Color::Reset);
+    assert_eq!(
+        foreground_of(app.state(), 100, 24, "api"),
+        Color::Rgb(205, 214, 244)
+    );
 }
 
 #[test]
@@ -2310,11 +2343,11 @@ fn an_empty_resource_panel_is_compact_muted_and_uses_the_terminal_background() {
     );
     assert_eq!(
         foreground_of(app.state(), 100, 24, "No resources"),
-        Color::DarkGray
+        Color::Rgb(147, 153, 178)
     );
     assert_eq!(
         background_of(app.state(), 100, 24, "No resources"),
-        Color::Reset
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2692,7 +2725,7 @@ fn focus_accents_a_pane_title_and_edge_without_a_thick_border() {
     assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
     assert_eq!(
         foreground_of(app.state(), 80, 30, "2 Containers"),
-        Color::Blue,
+        Color::Rgb(137, 180, 250),
         "the focused Pane title uses the primary accent"
     );
 
@@ -2701,7 +2734,7 @@ fn focus_accents_a_pane_title_and_edge_without_a_thick_border() {
     assert!(screen.contains("3 Images"), "rendered:\n{screen}");
     assert_eq!(
         foreground_of(app.state(), 80, 30, "2 Containers"),
-        Color::Reset
+        Color::Rgb(205, 214, 244)
     );
 
     app.invoke(Command::FocusDetails);
@@ -2718,11 +2751,17 @@ fn selected_resource_uses_a_full_row_background_that_dims_without_focus() {
     let mut app = App::new();
     ready_workspace(&mut app, docker_discovery(), docker_multi_panel_snapshot());
 
-    assert_eq!(background_of(app.state(), 80, 30, "● api"), Color::Blue);
+    assert_eq!(
+        background_of(app.state(), 80, 30, "● api"),
+        Color::Rgb(53, 63, 91)
+    );
 
     app.invoke(Command::FocusDetails);
 
-    assert_eq!(background_of(app.state(), 80, 30, "● api"), Color::DarkGray);
+    assert_eq!(
+        background_of(app.state(), 80, 30, "● api"),
+        Color::Rgb(40, 41, 59)
+    );
 }
 
 #[test]
@@ -2807,12 +2846,12 @@ fn the_active_workspace_stays_filled_without_focusing_the_provider_row() {
 
     assert_eq!(
         background_of(app.state(), 80, 30, "Docker"),
-        Color::Blue,
+        Color::Rgb(137, 180, 250),
         "the Active Workspace has a filled segment"
     );
     assert_eq!(
         foreground_of(app.state(), 80, 30, "Fixture"),
-        Color::DarkGray,
+        Color::Rgb(147, 153, 178),
         "inactive Provider Workspaces are subdued"
     );
 
@@ -2823,7 +2862,7 @@ fn the_active_workspace_stays_filled_without_focusing_the_provider_row() {
     );
     assert_eq!(
         background_of(app.state(), 80, 30, "Docker"),
-        Color::Blue,
+        Color::Rgb(137, 180, 250),
         "Pane focus does not remove the Active Workspace selection"
     );
 }
@@ -3564,7 +3603,11 @@ fn selected_details_text_is_visibly_highlighted() {
 
     assert_eq!(
         &backgrounds[row][column + 1..column + 4],
-        &[Color::Blue, Color::Blue, Color::Blue],
+        &[
+            Color::Rgb(53, 63, 91),
+            Color::Rgb(53, 63, 91),
+            Color::Rgb(53, 63, 91)
+        ],
         "screen:\n{screen}",
     );
 }

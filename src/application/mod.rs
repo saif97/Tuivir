@@ -13,6 +13,8 @@ mod provider;
 mod resource_shell_controls;
 mod shell;
 mod text_selection;
+mod theme;
+pub use theme::Theme;
 mod workspace;
 pub use text_selection::{DetailSelectionPoint, TextSelection};
 

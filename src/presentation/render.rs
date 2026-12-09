@@ -39,49 +39,15 @@ use super::screen_layout::{
     provider_workspace_label,
 };
 
-/// The default presentation palette names colours by their purpose so render
-/// sites never choose unrelated terminal colours for the same meaning.
-#[derive(Clone, Copy)]
-pub(super) enum ThemeRole {
-    Primary,
-    Success,
-    Muted,
-    Warning,
-    Error,
-    Selection,
-    InactiveSelection,
-    Terminal,
-    RaisedSurface,
-}
+use super::theme::ThemeRole;
+use crate::application::Theme;
 
-fn theme_colour(role: ThemeRole) -> Color {
-    match role {
-        ThemeRole::Primary => Color::Blue,
-        ThemeRole::Success => Color::Green,
-        ThemeRole::Muted => Color::DarkGray,
-        ThemeRole::Warning => Color::Yellow,
-        ThemeRole::Error => Color::Red,
-        ThemeRole::Selection => Color::Blue,
-        ThemeRole::InactiveSelection => Color::DarkGray,
-        ThemeRole::Terminal => Color::Reset,
-        ThemeRole::RaisedSurface => Color::Black,
-    }
-}
-
-pub(super) fn themed_style(role: ThemeRole) -> Style {
-    Style::default().fg(theme_colour(role))
-}
-
-fn raised_surface_style() -> Style {
-    Style::default().bg(theme_colour(ThemeRole::RaisedSurface))
-}
-
-fn modal_block(title: impl Into<Line<'static>>, accent: ThemeRole) -> Block<'static> {
+fn modal_block(theme: Theme, title: impl Into<Line<'static>>, accent: ThemeRole) -> Block<'static> {
     Block::default()
         .title(title)
-        .title_style(themed_style(accent))
-        .border_style(themed_style(accent))
-        .style(raised_surface_style())
+        .title_style(theme.style(accent))
+        .border_style(theme.style(accent))
+        .style(theme.surface())
         .border_type(BorderType::Rounded)
         .borders(Borders::ALL)
 }
@@ -95,6 +61,8 @@ pub fn render(state: &AppState, frame: &mut Frame<'_>) {
 /// The host measures once per frame and keeps that layout for mouse routing, so
 /// what the user clicks is what they see.
 pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
+    let theme = state.theme;
+    frame.render_widget(Block::default().style(theme.surface()), frame.area());
     if let (Some(session), Some(shell)) = (
         state.enlarged_resource_shell_session(),
         layout.resource_shell.as_ref(),
@@ -127,8 +95,11 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         let (Some(provider), Some(panes)) = (state.active_workspace(), layout.panes.as_ref())
         else {
             frame.render_widget(
-                Paragraph::new("No providers discovered")
-                    .block(Block::default().title(" Workspace ").borders(Borders::ALL)),
+                Paragraph::new("No providers discovered").block(pane_block(
+                    theme,
+                    " Workspace ".into(),
+                    false,
+                )),
                 layout.workspace,
             );
             return;
@@ -141,10 +112,8 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             WorkspacePresentation::Loading { .. } | WorkspacePresentation::Error { .. } => None,
         };
         render_workspace_panel(
+            state,
             &presentation,
-            matches!(&state.focused_pane, FocusedPane::Resources),
-            &state.hints.focus_resource_panels,
-            &state.running_commands,
             frame,
             columns[0],
             &panes.resource_panels,
@@ -173,6 +142,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         frame.render_widget(Clear, area);
         frame.render_widget(
             Paragraph::new(lines).block(modal_block(
+                theme,
                 format!(" Commands for {} ", help.target),
                 ThemeRole::Primary,
             )),
@@ -187,11 +157,11 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         frame.render_widget(Clear, area);
         frame.render_widget(
             Paragraph::new(vec![
-                Line::styled(error.as_str(), themed_style(ThemeRole::Error)),
+                Line::styled(error.as_str(), theme.style(ThemeRole::Error)),
                 Line::from("Press Esc to dismiss."),
             ])
             .wrap(ratatui::widgets::Wrap { trim: true })
-            .block(modal_block(" Command failed ", ThemeRole::Error)),
+            .block(modal_block(theme, " Command failed ", ThemeRole::Error)),
             area,
         );
     }
@@ -215,12 +185,13 @@ fn shell_prefix_hint(prefix: crate::application::Key) -> String {
 }
 
 fn resource_shell_header(state: &AppState, identity: String) -> Line<'static> {
+    let theme = state.theme;
     let controls = &state.resource_shell_controls;
     let prefix = shell_prefix_hint(controls.prefix());
     let mut spans = vec![
         Span::styled(
             identity,
-            themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
+            theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
         ),
         Span::raw(format!("  {prefix} {} restore", controls.focus_tuivir()[0])),
     ];
@@ -234,6 +205,7 @@ pub(super) fn configuration_review_paragraph<'a>(
     state: &AppState,
     review: &'a crate::application::ConfigurationReview,
 ) -> Paragraph<'a> {
+    let theme = state.theme;
     let mut lines = vec![
         Line::styled(
             format!("Resource: {}", review.resource_name),
@@ -244,29 +216,29 @@ pub(super) fn configuration_review_paragraph<'a>(
     lines.extend(review.changes.iter().map(|change| {
         Line::from(vec![
             Span::raw(format!("{}: ", change.field.label)),
-            Span::styled(change.field.value.as_str(), themed_style(ThemeRole::Muted)),
-            Span::styled(" → ", themed_style(ThemeRole::Muted)),
+            Span::styled(change.field.value.as_str(), theme.style(ThemeRole::Muted)),
+            Span::styled(" → ", theme.style(ThemeRole::Muted)),
             Span::styled(
                 change.proposed.as_str(),
-                themed_style(ThemeRole::Warning).add_modifier(Modifier::BOLD),
+                theme.style(ThemeRole::Warning).add_modifier(Modifier::BOLD),
             ),
         ])
     }));
     lines.push(Line::default());
     lines.push(Line::styled(
         review.downtime(),
-        themed_style(ThemeRole::Warning),
+        theme.style(ThemeRole::Warning),
     ));
     let apply = state.hints.confirm.as_deref().unwrap_or("unbound");
     let cancel = state.hints.cancel.as_deref().unwrap_or("unbound");
     lines.push(Line::default());
     lines.push(Line::styled(
         format!("Apply changes [{apply}]"),
-        themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
+        theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
     ));
     lines.push(Line::styled(
         format!("Cancel [{cancel}]"),
-        themed_style(ThemeRole::Muted),
+        theme.style(ThemeRole::Muted),
     ));
     Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true })
 }
@@ -277,13 +249,15 @@ fn render_configuration_review(
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
-    let block = modal_block(" Review changes ", ThemeRole::Warning);
+    let theme = state.theme;
+    let block = modal_block(theme, " Review changes ", ThemeRole::Warning);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     frame.render_widget(configuration_review_paragraph(state, review), inner);
 }
 
 fn render_confirmation(state: &AppState, frame: &mut Frame<'_>) {
+    let theme = state.theme;
     if let (Some(confirmation), Some(area)) =
         (&state.confirmation, confirmation_area(state, frame.area()))
     {
@@ -326,7 +300,7 @@ fn render_confirmation(state: &AppState, frame: &mut Frame<'_>) {
         let mut lines = lines;
         lines.push(Line::from("Press y/Enter to confirm or n/Esc to cancel."));
         frame.render_widget(
-            Paragraph::new(lines).block(modal_block(title, ThemeRole::Warning)),
+            Paragraph::new(lines).block(modal_block(theme, title, ThemeRole::Warning)),
             area,
         );
     }
@@ -338,6 +312,7 @@ fn render_confirmation(state: &AppState, frame: &mut Frame<'_>) {
 /// so the status identifies its target even while another Provider Workspace
 /// is active.
 fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
+    let theme = state.theme;
     let applying = state
         .configuration_drafts
         .iter()
@@ -357,7 +332,7 @@ fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         .collect::<Vec<_>>();
     if !applying.is_empty() {
         frame.render_widget(
-            Paragraph::new(applying.join("; ")).style(themed_style(ThemeRole::Warning)),
+            Paragraph::new(applying.join("; ")).style(theme.style(ThemeRole::Warning)),
             area,
         );
         return;
@@ -367,34 +342,23 @@ fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         .iter()
         .flat_map(|hint| {
             [
-                Span::styled(
-                    format!(" {} ", hint.key),
-                    Style::default()
-                        .fg(theme_colour(ThemeRole::Terminal))
-                        .bg(theme_colour(ThemeRole::Primary))
-                        .add_modifier(Modifier::BOLD),
-                ),
+                Span::styled(format!(" {} ", hint.key), theme.chip(ThemeRole::Primary)),
                 Span::raw(format!(" {}  ", hint.description)),
             ]
         })
         .collect::<Vec<_>>();
-    spans.push(Span::styled(
-        " ? ",
-        Style::default()
-            .fg(theme_colour(ThemeRole::Terminal))
-            .bg(theme_colour(ThemeRole::Primary))
-            .add_modifier(Modifier::BOLD),
-    ));
+    spans.push(Span::styled(" ? ", theme.chip(ThemeRole::Primary)));
     spans.push(Span::raw(" all commands"));
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
+    let theme = state.theme;
     if state.providers.is_empty() {
         frame.render_widget(
             Paragraph::new(Span::styled(
                 provider_selector_label(state),
-                panel_title_style(state.focused_pane == FocusedPane::Providers),
+                panel_title_style(theme, state.focused_pane == FocusedPane::Providers),
             )),
             layout.provider_bar,
         );
@@ -402,12 +366,9 @@ fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenL
     for (index, area) in layout.provider_workspaces.iter().copied().enumerate() {
         let active = Some(index) == state.active_provider;
         let style = if active {
-            Style::default()
-                .fg(theme_colour(ThemeRole::Terminal))
-                .bg(theme_colour(ThemeRole::Primary))
-                .add_modifier(Modifier::BOLD)
+            theme.chip(ThemeRole::Primary)
         } else {
-            themed_style(ThemeRole::Muted)
+            theme.style(ThemeRole::Muted)
         };
         frame.render_widget(
             Paragraph::new(Span::styled(provider_workspace_label(state, index), style)),
@@ -416,7 +377,7 @@ fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenL
     }
     if let (Some(target), Some(target_area)) = (active_target_label(state), layout.active_target) {
         frame.render_widget(
-            Paragraph::new(Span::styled(target, themed_style(ThemeRole::Muted)))
+            Paragraph::new(Span::styled(target, theme.style(ThemeRole::Muted)))
                 .alignment(Alignment::Right),
             target_area,
         );
@@ -424,17 +385,20 @@ fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenL
 }
 
 fn render_workspace_panel(
+    state: &AppState,
     presentation: &WorkspacePresentation<'_>,
-    resource_focus: bool,
-    resource_hints: &[Option<String>],
-    running_commands: &[crate::application::RunningResourceCommand],
     frame: &mut Frame<'_>,
     area: Rect,
     panel_areas: &[Rect],
 ) {
+    let theme = state.theme;
+    let resource_focus = state.focused_pane == FocusedPane::Resources;
+    let resource_hints = &state.hints.focus_resource_panels;
+    let running_commands = &state.running_commands;
     match presentation {
         WorkspacePresentation::Loading { .. } => frame.render_widget(
             Paragraph::new("Refreshing…").block(pane_block(
+                theme,
                 pane_title(
                     resource_hints.first().and_then(Option::as_deref),
                     "Resources",
@@ -448,12 +412,13 @@ fn render_workspace_panel(
             Paragraph::new(vec![
                 Line::styled(
                     format!("{name} provider is unavailable"),
-                    themed_style(ThemeRole::Error).add_modifier(Modifier::BOLD),
+                    theme.style(ThemeRole::Error).add_modifier(Modifier::BOLD),
                 ),
                 Line::from(error.message.as_str()),
             ])
             .wrap(ratatui::widgets::Wrap { trim: true })
             .block(pane_block(
+                theme,
                 pane_title(
                     resource_hints.first().and_then(Option::as_deref),
                     "Error",
@@ -467,6 +432,7 @@ fn render_workspace_panel(
             if view.panels().len() == 0 {
                 frame.render_widget(
                     Paragraph::new("No Resource Panels available").block(pane_block(
+                        theme,
                         pane_title(
                             resource_hints.first().and_then(Option::as_deref),
                             "Resources",
@@ -483,6 +449,7 @@ fn render_workspace_panel(
                 let focused =
                     resource_focus && view.focused_resource_panel == Some(&panel.panel.id);
                 render_resource_panel(
+                    theme,
                     &panel,
                     resource_hints.get(index).and_then(Option::as_deref),
                     view.id,
@@ -497,6 +464,7 @@ fn render_workspace_panel(
 }
 
 fn render_resource_panel(
+    theme: Theme,
     view: &ResourcePanelView<'_>,
     resources_hint: Option<&str>,
     provider_id: &crate::domain::ProviderId,
@@ -531,11 +499,11 @@ fn render_resource_panel(
                     state,
                     running.map_or_else(
                         || {
-                            resource
-                                .state
-                                .map_or_else(Style::default, resource_state_style)
+                            resource.state.map_or_else(Style::default, |state| {
+                                resource_state_style(theme, state)
+                            })
                         },
-                        |_| themed_style(ThemeRole::Warning),
+                        |_| theme.style(ThemeRole::Warning),
                     ),
                 ),
                 Span::raw(" "),
@@ -545,25 +513,24 @@ fn render_resource_panel(
                 spans.push(Span::raw(" · "));
                 spans.push(Span::raw(secondary_text.as_str()));
             }
-            let style = selected.then(|| {
-                Style::default().bg(theme_colour(if focused {
-                    ThemeRole::Selection
-                } else {
-                    ThemeRole::InactiveSelection
-                }))
-            });
+            let style = selected.then(|| theme.selection(focused));
             ListItem::new(Line::from(spans)).style(style.unwrap_or_default())
         })
         .collect::<Vec<_>>();
     if items.is_empty() {
         items.push(ListItem::new(Line::styled(
             "No resources",
-            themed_style(ThemeRole::Muted),
+            theme.style(ThemeRole::Muted),
         )));
     }
     frame.render_widget(
         List::new(items).block(
-            pane_block(pane_title(resources_hint, &panel.title, focused), focused).title_top(
+            pane_block(
+                theme,
+                pane_title(resources_hint, &panel.title, focused),
+                focused,
+            )
+            .title_top(
                 Line::from(format!(
                     " {}/{} ",
                     if panel.resources.is_empty() {
@@ -578,10 +545,18 @@ fn render_resource_panel(
         ),
         area,
     );
-    render_resource_scrollbar(visible, viewport_height, panel.resources.len(), frame, area);
+    render_resource_scrollbar(
+        theme,
+        visible,
+        viewport_height,
+        panel.resources.len(),
+        frame,
+        area,
+    );
 }
 
 fn render_resource_scrollbar(
+    theme: Theme,
     visible: std::ops::Range<usize>,
     viewport_height: usize,
     resource_count: usize,
@@ -600,7 +575,7 @@ fn render_resource_scrollbar(
             } else {
                 "░"
             },
-            themed_style(ThemeRole::Muted),
+            theme.style(ThemeRole::Muted),
         )
     });
     frame.render_widget(
@@ -647,23 +622,26 @@ pub(super) fn visible_resource_range(
 ///
 /// `Unknown` is deliberately left neutral: a status this Provider Workspace
 /// does not recognise must not borrow the colour of a state Tuivir understands.
-fn resource_state_style(state: ResourceState) -> Style {
-    let colour = match state {
-        ResourceState::Running => theme_colour(ThemeRole::Success),
-        ResourceState::Stopped => theme_colour(ThemeRole::Muted),
-        ResourceState::Paused => theme_colour(ThemeRole::Warning),
-        ResourceState::Transitioning => theme_colour(ThemeRole::Primary),
-        ResourceState::Broken => theme_colour(ThemeRole::Error),
-        ResourceState::Unknown => theme_colour(ThemeRole::Terminal),
-    };
-    Style::default().fg(colour)
+fn resource_state_role(state: ResourceState) -> ThemeRole {
+    match state {
+        ResourceState::Running => ThemeRole::Success,
+        ResourceState::Stopped => ThemeRole::Muted,
+        ResourceState::Paused => ThemeRole::Warning,
+        ResourceState::Transitioning => ThemeRole::Primary,
+        ResourceState::Broken => ThemeRole::Error,
+        ResourceState::Unknown => ThemeRole::Text,
+    }
 }
 
-fn panel_title_style(focused: bool) -> Style {
+fn resource_state_style(theme: Theme, state: ResourceState) -> Style {
+    theme.style(resource_state_role(state))
+}
+
+fn panel_title_style(theme: Theme, focused: bool) -> Style {
     if focused {
-        themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+        theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
     } else {
-        Style::default()
+        theme.style(ThemeRole::Text)
     }
 }
 
@@ -676,11 +654,15 @@ pub(super) fn pane_title(hint: Option<&str>, label: &str, _focused: bool) -> Str
     }
 }
 
-pub(super) fn pane_block(title: String, focused: bool) -> Block<'static> {
+pub(super) fn pane_block(theme: Theme, title: String, focused: bool) -> Block<'static> {
     Block::default()
         .title(title)
-        .title_style(panel_title_style(focused))
-        .border_style(panel_title_style(focused))
+        .title_style(panel_title_style(theme, focused))
+        .border_style(theme.style(if focused {
+            ThemeRole::Primary
+        } else {
+            ThemeRole::Border
+        }))
         .border_type(BorderType::Rounded)
         .borders(Borders::ALL)
 }
@@ -698,9 +680,11 @@ fn render_details_panel(
     panes: &WorkspacePanes,
     configuration: Option<&super::configuration_text::ConfigurationTextLayout>,
 ) {
+    let theme = state.theme;
     let area = panes.details;
     let selected = view.and_then(|view| view.selected_resource);
     let block = pane_block(
+        theme,
         if selected.is_some() {
             String::new()
         } else {
@@ -711,14 +695,13 @@ fn render_details_panel(
     frame.render_widget(block, area);
     if let Some(resource) = selected {
         frame.render_widget(
-            Paragraph::new(format!(" {} ", resource.name)).style(panel_title_style(focused)),
+            Paragraph::new(format!(" {} ", resource.name)).style(panel_title_style(theme, focused)),
             panes.detail_title,
         );
         if let Some(state) = resource.state {
             frame.render_widget(
-                Paragraph::new(super::screen_layout::state_chip_label(state)).style(
-                    resource_state_style(state).bg(theme_colour(ThemeRole::InactiveSelection)),
-                ),
+                Paragraph::new(super::screen_layout::state_chip_label(state))
+                    .style(theme.chip(resource_state_role(state))),
                 panes.detail_state,
             );
         }
@@ -740,7 +723,7 @@ fn render_details_panel(
             }
         }
         frame.render_widget(
-            Paragraph::new(values.join(" · ")).style(themed_style(ThemeRole::Muted)),
+            Paragraph::new(values.join(" · ")).style(theme.style(ThemeRole::Muted)),
             panes.detail_meta,
         );
     } else {
@@ -763,9 +746,9 @@ fn render_details_panel(
                 detail_view_label(title, *selected)
             };
             let style = if *selected {
-                themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+                theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
             } else {
-                themed_style(ThemeRole::Muted)
+                theme.style(ThemeRole::Muted)
             };
             frame.render_widget(Paragraph::new(label).style(style), *area);
         }
@@ -787,7 +770,7 @@ fn render_details_panel(
                 running.command, running.resource_name
             ))
             .alignment(Alignment::Center)
-            .style(themed_style(ThemeRole::Warning).add_modifier(Modifier::BOLD)),
+            .style(theme.style(ThemeRole::Warning).add_modifier(Modifier::BOLD)),
             content,
         );
     } else if state.configuration_selected() {
@@ -795,7 +778,7 @@ fn render_details_panel(
     } else if view.is_some_and(|view| view.shell_selected) {
         render_resource_shell_state(resource_shell_session, frame, content);
     } else if let Some(details) = view.and_then(|view| view.details) {
-        render_detail_content(provider_name, details, frame, content);
+        render_detail_content(theme, provider_name, details, frame, content);
     }
 }
 
@@ -806,6 +789,7 @@ fn render_configuration(
     area: Rect,
     configuration: Option<&super::configuration_text::ConfigurationTextLayout>,
 ) {
+    let theme = state.theme;
     let Some(draft) = state.selected_configuration() else {
         return;
     };
@@ -824,12 +808,12 @@ fn render_configuration(
     let (rows, field_height) = configuration_rows(editable_count, area);
     frame.render_widget(
         Paragraph::new(format!("Resource State: {:?}", actual.state))
-            .style(resource_state_style(actual.state)),
+            .style(resource_state_style(theme, actual.state)),
         rows[0],
     );
     if editable_count > 0 {
         frame.render_widget(
-            Paragraph::new("Editable settings").style(themed_style(ThemeRole::Muted)),
+            Paragraph::new("Editable settings").style(theme.style(ThemeRole::Muted)),
             rows[1],
         );
     }
@@ -850,12 +834,13 @@ fn render_configuration(
             ThemeRole::Muted
         };
         let mut border = Block::default()
+            .border_type(BorderType::Rounded)
             .borders(if field_height == 1 {
                 Borders::NONE
             } else {
                 Borders::ALL
             })
-            .border_style(themed_style(role));
+            .border_style(theme.style(role));
         let field_area = Rect::new(
             rows[2].x,
             rows[2].y.saturating_add((position * field_height) as u16),
@@ -868,13 +853,13 @@ fn render_configuration(
         if changed {
             spans.push(Span::styled(
                 format!("{} → ", field.value),
-                themed_style(ThemeRole::Muted),
+                theme.style(ThemeRole::Muted),
             ));
         }
         spans.push(Span::styled(
             proposed,
             if changed {
-                themed_style(ThemeRole::Warning).add_modifier(Modifier::BOLD)
+                theme.style(ThemeRole::Warning).add_modifier(Modifier::BOLD)
             } else if selected {
                 Style::default().add_modifier(Modifier::BOLD)
             } else {
@@ -882,7 +867,7 @@ fn render_configuration(
             },
         ));
         if editing {
-            spans.push(Span::styled("▏", themed_style(ThemeRole::Primary)));
+            spans.push(Span::styled("▏", theme.style(ThemeRole::Primary)));
         }
         let mut line = Line::from(spans);
         if line.width() > usize::from(content.width) {
@@ -949,7 +934,7 @@ fn render_configuration(
         }
     }
     frame.render_widget(
-        Paragraph::new(status).style(themed_style(if changed > 0 {
+        Paragraph::new(status).style(theme.style(if changed > 0 {
             ThemeRole::Warning
         } else {
             ThemeRole::Muted
@@ -999,6 +984,7 @@ pub(super) fn configuration_layout(
     state: &AppState,
     area: Rect,
 ) -> Option<super::configuration_text::ConfigurationTextLayout> {
+    let theme = state.theme;
     if !state.configuration_selected() {
         return None;
     }
@@ -1010,7 +996,7 @@ pub(super) fn configuration_layout(
         .filter(|field| field.editable())
         .count();
     let (rows, _) = configuration_rows(count, area);
-    Some(super::configuration_text::layout(draft, rows[4]))
+    Some(super::configuration_text::layout(theme, draft, rows[4]))
 }
 
 /// Report the measured content limit to the application without putting terminal layout in it.
@@ -1062,7 +1048,7 @@ pub fn render_resource_shell_screen(
                 cells
                     .into_iter()
                     .map(|cell| {
-                        let mut style = Style::default();
+                        let mut style = Style::default().fg(Color::Reset).bg(Color::Reset);
                         if let Some(foreground) = cell.foreground {
                             style = style.fg(foreground);
                         }
@@ -1086,6 +1072,7 @@ pub fn render_resource_shell_screen(
 /// An empty view and a failed one are told apart deliberately: a container that
 /// has logged nothing is not a broken one, and neither must read as the other.
 fn render_detail_content(
+    theme: Theme,
     provider_name: &str,
     details: ResourceDetailsView<'_>,
     frame: &mut Frame<'_>,
@@ -1098,7 +1085,7 @@ fn render_detail_content(
                 "{} returned no {} for {}",
                 provider_name, details.title, details.resource_name
             ),
-            themed_style(ThemeRole::Muted),
+            theme.style(ThemeRole::Muted),
         )],
         DetailContent::Ready(loaded) => loaded
             .lines
@@ -1106,7 +1093,9 @@ fn render_detail_content(
             .enumerate()
             .skip(details.scroll as usize)
             .take(area.height as usize)
-            .map(|(line_index, line)| detail_line(line, line_index as u16, details.selection))
+            .map(|(line_index, line)| {
+                detail_line(theme, line, line_index as u16, details.selection)
+            })
             .collect(),
         DetailContent::Error(error) => vec![
             Line::styled(
@@ -1114,7 +1103,7 @@ fn render_detail_content(
                     "{} {} failed for {}:",
                     provider_name, details.title, details.resource_name
                 ),
-                themed_style(ThemeRole::Error).add_modifier(Modifier::BOLD),
+                theme.style(ThemeRole::Error).add_modifier(Modifier::BOLD),
             ),
             Line::from(error.message.as_str()),
         ],
@@ -1122,11 +1111,16 @@ fn render_detail_content(
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-pub(super) fn selection_style() -> Style {
-    Style::default().fg(Color::White).bg(Color::Blue)
+pub(super) fn selection_style(theme: Theme) -> Style {
+    theme.selection(true)
 }
 
-fn detail_line(text: &str, line: u16, selection: Option<&DetailSelection>) -> Line<'static> {
+fn detail_line(
+    theme: Theme,
+    text: &str,
+    line: u16,
+    selection: Option<&DetailSelection>,
+) -> Line<'static> {
     let Some(selection) = selection else {
         return Line::from(text.to_owned());
     };
@@ -1154,7 +1148,7 @@ fn detail_line(text: &str, line: u16, selection: Option<&DetailSelection>) -> Li
     let after = text.chars().skip(last).collect::<String>();
     Line::from(vec![
         Span::raw(before),
-        Span::styled(selected, selection_style()),
+        Span::styled(selected, selection_style(theme)),
         Span::raw(after),
     ])
 }
@@ -1207,16 +1201,5 @@ mod tests {
         assert_eq!(visible_resource_range(8, 3, 12), 6..9);
         assert_eq!(visible_resource_range(1, 3, 12), 0..3);
         assert_eq!(visible_resource_range(11, 3, 12), 9..12);
-    }
-
-    #[test]
-    fn focused_panel_titles_are_visually_distinct() {
-        assert_eq!(
-            panel_title_style(true),
-            Style::default()
-                .fg(theme_colour(ThemeRole::Primary))
-                .add_modifier(Modifier::BOLD)
-        );
-        assert_eq!(panel_title_style(false), Style::default());
     }
 }
