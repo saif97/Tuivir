@@ -136,7 +136,7 @@ fn short_terminals_shrink_panels_from_the_bottom_then_ask_for_more_space() {
     let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 10));
     let screen = render_to_text(app.state(), 100, 10);
     assert!(screen.contains("Terminal too small"), "{screen}");
-    assert!(screen.contains("7×11"), "{screen}");
+    assert!(screen.contains("41×11"), "{screen}");
     assert!(layout.panes.is_none(), "hidden rows must not accept clicks");
     assert_eq!(app.state().pane_boundary.resources_percent(), 36);
 }
@@ -325,4 +325,27 @@ fn the_footer_uses_plain_keys_lowercase_descriptions_and_the_configured_help_key
     assert!(footer.ends_with("f1 help"), "{footer}");
     assert!(!footer.contains(": command"), "{footer}");
     assert!(!footer.contains("?"), "{footer}");
+}
+
+#[test]
+fn narrow_terminals_use_the_resize_message_instead_of_hiding_frame_titles() {
+    let app = workspace(&[1]);
+    for width in [7, 24, 30, 40] {
+        let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, width, 24));
+        assert!(
+            layout.panes.is_none(),
+            "{width} columns must use the resize fallback"
+        );
+        let screen = render_to_text(app.state(), width, 24);
+        let message = screen.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+        assert!(
+            message.contains("Terminal too small") || width < 18,
+            "{screen}"
+        );
+    }
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 41, 24));
+    assert!(
+        layout.panes.is_some(),
+        "both Panes have their existing 20-column minimum"
+    );
 }

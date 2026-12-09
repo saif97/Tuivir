@@ -159,7 +159,7 @@ impl ScreenLayout {
             .max(1);
         let required_height = (panel_count * 3 + 2).min(u16::MAX as usize) as u16;
         let minimum_size =
-            (area.width < 7 || area.height < required_height).then_some((7, required_height));
+            (area.width < 41 || area.height < required_height).then_some((41, required_height));
         let panes = if minimum_size.is_none() {
             measure_panes(state, workspace)
         } else {
@@ -247,7 +247,10 @@ pub fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
 
 fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
     let provider = state.active_workspace()?;
-    let resources_width = state.pane_boundary.resources_width(workspace.width);
+    let resources_width = state
+        .pane_boundary
+        .resources_width(workspace.width)
+        .min(workspace.width.saturating_sub(21));
     let columns = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(resources_width), Constraint::Min(0)])
@@ -511,4 +514,27 @@ fn resource_panel_areas(view: &WorkspaceView<'_>, area: Rect) -> Vec<Rect> {
 
 pub(super) fn state_chip_label(state: crate::domain::ResourceState) -> String {
     format!(" {state:?} ").to_lowercase()
+}
+
+/// Preserve terminal-cell widths when a long border label must be shortened.
+pub(super) fn clip_label(label: &str, width: u16) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    if label_width(label) <= width {
+        return label.to_owned();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut clipped = String::new();
+    let mut used = 0;
+    for grapheme in label.graphemes(true) {
+        let size = label_width(grapheme);
+        if used + size >= width {
+            break;
+        }
+        clipped.push_str(grapheme);
+        used += size;
+    }
+    clipped.push('…');
+    clipped
 }

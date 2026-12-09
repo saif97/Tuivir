@@ -556,26 +556,24 @@ fn render_resource_panel(
             theme.style(ThemeRole::Muted),
         )));
     }
+    let count = format!(
+        " {}/{} ",
+        if panel.resources.is_empty() {
+            0
+        } else {
+            view.selected_index + 1
+        },
+        panel.resources.len()
+    );
+    let title = super::screen_layout::clip_label(
+        &pane_title(resources_hint, &panel.title, focused),
+        area.width
+            .saturating_sub(2)
+            .saturating_sub(super::screen_layout::label_width(&count)),
+    );
     frame.render_widget(
-        List::new(items).block(
-            pane_block(
-                theme,
-                pane_title(resources_hint, &panel.title, focused),
-                focused,
-            )
-            .title_top(
-                Line::from(format!(
-                    " {}/{} ",
-                    if panel.resources.is_empty() {
-                        0
-                    } else {
-                        view.selected_index + 1
-                    },
-                    panel.resources.len()
-                ))
-                .right_aligned(),
-            ),
-        ),
+        List::new(items)
+            .block(pane_block(theme, title, focused).title_top(Line::from(count).right_aligned())),
         area,
     );
     render_resource_scrollbar(
@@ -728,7 +726,11 @@ fn render_details_panel(
     frame.render_widget(block, area);
     if let Some(resource) = selected {
         frame.render_widget(
-            Paragraph::new(format!(" {} ", resource.name)).style(panel_title_style(theme, focused)),
+            Paragraph::new(super::screen_layout::clip_label(
+                &format!(" {} ", resource.name),
+                panes.detail_title.width,
+            ))
+            .style(panel_title_style(theme, focused)),
             panes.detail_title,
         );
         if let Some(state) = resource.state {
