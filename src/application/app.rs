@@ -461,6 +461,7 @@ impl App {
     pub fn update(&mut self, event: AppEvent) -> Vec<ProviderRequest> {
         let mut requests = self.apply(event);
         requests.extend(self.sync_details());
+        self.refresh_palette();
         self.update_command_bar();
         requests
     }
@@ -650,6 +651,7 @@ impl App {
     pub fn invoke(&mut self, command: Command) -> Vec<ProviderRequest> {
         let mut requests = self.dispatch(command);
         requests.extend(self.sync_details());
+        self.refresh_palette();
         self.update_command_bar();
         requests
     }
@@ -877,6 +879,20 @@ impl App {
                 Vec::new()
             }
             Command::PaletteKey(key) => {
+                if key == Key::named(Named::Enter) {
+                    self.refresh_palette();
+                    let selected = self
+                        .state
+                        .command_palette
+                        .as_ref()
+                        .and_then(|palette| palette.entries.get(palette.selected))
+                        .map(|entry| entry.command);
+                    if let Some(command) = selected {
+                        self.state.command_palette = None;
+                        return self.dispatch(command);
+                    }
+                    return Vec::new();
+                }
                 if key == Key::named(Named::Esc) {
                     self.state.command_palette = None;
                 } else if let Some(palette) = &mut self.state.command_palette {

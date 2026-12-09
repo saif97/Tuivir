@@ -4486,3 +4486,22 @@ fn palette_fuzzy_searches_descriptions_and_ids_and_completes_selection() {
             .is_empty()
     );
 }
+
+#[test]
+fn palette_runs_unbound_commands_through_existing_confirmation() {
+    let registry = CommandRegistry::effective(&[("resource_delete".into(), vec![])]).unwrap();
+    let mut app = App::with_registry(registry);
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "delete");
+    let entry = &app.state().command_palette.as_ref().unwrap().entries[0];
+    assert!(entry.key.is_empty());
+    let requests = app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+    assert!(requests.is_empty());
+    assert!(app.state().command_palette.is_none());
+    assert!(app.state().confirmation.is_some());
+}
