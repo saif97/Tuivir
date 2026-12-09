@@ -85,11 +85,7 @@ const RESOURCE_VIEW: &[CommandScope] = &[CommandScope::ResourceView];
 const DETAIL_TABS: &[CommandScope] = &[CommandScope::Details, CommandScope::ConfigurationForm];
 const DETAILS: &[CommandScope] = &[CommandScope::Details];
 /// Every modal scope. A modal replaces the workspace scope while it is open.
-const MODAL: &[CommandScope] = &[
-    CommandScope::Confirmation,
-    CommandScope::CommandFailure,
-    CommandScope::CommandPalette,
-];
+const MODAL: &[CommandScope] = &[CommandScope::Confirmation, CommandScope::CommandFailure];
 
 /// Defaults follow lazydocker wherever an equivalent Command exists.
 pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
@@ -158,7 +154,6 @@ pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
             CommandScope::ProviderSelector,
             CommandScope::ResourceView,
             CommandScope::Details,
-            CommandScope::CommandPalette,
             CommandScope::ConfigurationForm,
         ],
         default_keys: &[":", "?"],

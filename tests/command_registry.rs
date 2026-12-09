@@ -386,11 +386,11 @@ fn a_modal_scope_replaces_the_workspace_scope() {
     );
     assert_eq!(
         registry.resolve(CommandScope::CommandPalette, key("esc")),
-        Some(Command::Cancel)
+        None
     );
     assert_eq!(
         registry.resolve(CommandScope::CommandPalette, key("?")),
-        Some(Command::ToggleCommandPalette)
+        None
     );
 }
 

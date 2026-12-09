@@ -1,4 +1,4 @@
-use super::{Command, CommandScope};
+use super::{Command, CommandScope, Key, Named};
 use crate::domain::{ProviderId, ResourceTarget};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,6 +27,31 @@ pub struct CommandPalette {
 }
 
 impl CommandPalette {
+    pub(super) fn edit(&mut self, key: Key) {
+        match key {
+            key if key == Key::named(Named::Up) => self.selected = self.selected.saturating_sub(1),
+            key if key == Key::named(Named::Down) => {
+                self.selected = (self.selected + 1).min(self.entries.len().saturating_sub(1))
+            }
+            key if key == Key::named(Named::Tab) => {
+                if let Some(entry) = self.entries.get(self.selected) {
+                    self.query = entry.description.clone();
+                    self.selected = 0;
+                }
+            }
+            key if key == Key::named(Named::Backspace) => {
+                self.query.pop();
+                self.selected = 0;
+            }
+            key => {
+                if let Some(character) = key.text_character() {
+                    self.query.push(character);
+                    self.selected = 0;
+                }
+            }
+        }
+    }
+
     pub(super) fn search(&mut self, entries: Vec<PaletteEntry>) {
         self.total = entries.len();
         let mut ranked = entries

@@ -910,31 +910,7 @@ impl App {
                 if key == Key::named(Named::Esc) {
                     self.state.command_palette = None;
                 } else if let Some(palette) = &mut self.state.command_palette {
-                    match key {
-                        key if key == Key::named(Named::Up) => {
-                            palette.selected = palette.selected.saturating_sub(1)
-                        }
-                        key if key == Key::named(Named::Down) => {
-                            palette.selected =
-                                (palette.selected + 1).min(palette.entries.len().saturating_sub(1))
-                        }
-                        key if key == Key::named(Named::Tab) => {
-                            if let Some(entry) = palette.entries.get(palette.selected) {
-                                palette.query = entry.description.clone();
-                                palette.selected = 0;
-                            }
-                        }
-                        key if key == Key::named(Named::Backspace) => {
-                            palette.query.pop();
-                            palette.selected = 0;
-                        }
-                        key => {
-                            if let Some(character) = key.text_character() {
-                                palette.query.push(character);
-                                palette.selected = 0;
-                            }
-                        }
-                    }
+                    palette.edit(key);
                     self.refresh_palette();
                 }
                 Vec::new()
