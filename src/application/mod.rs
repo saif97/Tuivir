@@ -19,8 +19,8 @@ mod workspace;
 pub use text_selection::{DetailSelectionPoint, TextSelection};
 
 pub use app::{
-    App, AppEvent, AppState, Confirmation, FocusedPane, HelpEntry, HelpOverlay, KeyHints,
-    ResourceCommandInvocation, RunningResourceCommand,
+    App, AppEvent, AppState, CommandPalette, Confirmation, FocusedPane, HelpEntry, KeyHints,
+    PaletteEntry, ResourceCommandInvocation, RunningResourceCommand,
 };
 pub use command::{
     Command, CommandRegistry, CommandScope, EffectiveCommand, NUMBERED_RESOURCE_PANEL_CAPACITY,

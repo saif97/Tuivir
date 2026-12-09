@@ -88,7 +88,7 @@ const DETAILS: &[CommandScope] = &[CommandScope::Details];
 const MODAL: &[CommandScope] = &[
     CommandScope::Confirmation,
     CommandScope::CommandFailure,
-    CommandScope::HelpOverlay,
+    CommandScope::CommandPalette,
 ];
 
 /// Defaults follow lazydocker wherever an equivalent Command exists.
@@ -151,16 +151,16 @@ pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
     },
     CommandDefinition {
         id: "app_help",
-        description: "Help",
-        command: Command::ToggleHelp,
+        description: "Commands",
+        command: Command::ToggleCommandPalette,
         scopes: &[
             CommandScope::ProviderSelector,
             CommandScope::ResourceView,
             CommandScope::Details,
-            CommandScope::HelpOverlay,
+            CommandScope::CommandPalette,
             CommandScope::ConfigurationForm,
         ],
-        default_keys: &["?"],
+        default_keys: &[":", "?"],
     },
     CommandDefinition {
         id: "app_refresh",

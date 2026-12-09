@@ -199,11 +199,11 @@ impl ScreenLayout {
 pub fn overlay_area(state: &AppState, area: Rect) -> Option<Rect> {
     confirmation_area(state, area)
         .or_else(|| command_error_area(state, area))
-        .or_else(|| help_overlay_area(state, area))
+        .or_else(|| command_palette_area(state, area))
 }
 
-pub fn help_overlay_area(state: &AppState, area: Rect) -> Option<Rect> {
-    let help = state.help_overlay.as_ref()?;
+pub fn command_palette_area(state: &AppState, area: Rect) -> Option<Rect> {
+    let help = state.command_palette.as_ref()?;
     Some(centered_rect(
         42,
         (help.entries.len() as u16 + 2).max(4),

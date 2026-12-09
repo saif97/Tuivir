@@ -34,8 +34,8 @@ pub struct ResourceShellCell {
 }
 
 use super::screen_layout::{
-    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, confirmation_area,
-    detail_tabs, detail_view_label, help_overlay_area, provider_metadata_label,
+    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, command_palette_area,
+    confirmation_area, detail_tabs, detail_view_label, provider_metadata_label,
     provider_selector_label, provider_workspace_label,
 };
 
@@ -131,8 +131,10 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         );
     }
 
-    if let (Some(help), Some(area)) = (&state.help_overlay, help_overlay_area(state, frame.area()))
-    {
+    if let (Some(help), Some(area)) = (
+        &state.command_palette,
+        command_palette_area(state, frame.area()),
+    ) {
         let lines = help
             .entries
             .iter()

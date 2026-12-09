@@ -230,7 +230,11 @@ fn shell_focus_and_navigation_defaults_resolve_in_their_own_scopes() {
     for (scope, text, command) in [
         (CommandScope::ResourceView, "q", Command::Quit),
         (CommandScope::ProviderSelector, "q", Command::Quit),
-        (CommandScope::ResourceView, "?", Command::ToggleHelp),
+        (
+            CommandScope::ResourceView,
+            "?",
+            Command::ToggleCommandPalette,
+        ),
         (CommandScope::ResourceView, "ctrl+r", Command::Refresh),
         (
             CommandScope::ResourceView,
@@ -349,7 +353,7 @@ fn a_modal_scope_replaces_the_workspace_scope() {
     for modal in [
         CommandScope::Confirmation,
         CommandScope::CommandFailure,
-        CommandScope::HelpOverlay,
+        CommandScope::CommandPalette,
     ] {
         for text in ["s", "d", "j", "]", "1", "ctrl+r"] {
             assert_eq!(
@@ -381,12 +385,12 @@ fn a_modal_scope_replaces_the_workspace_scope() {
         Some(Command::Cancel)
     );
     assert_eq!(
-        registry.resolve(CommandScope::HelpOverlay, key("esc")),
+        registry.resolve(CommandScope::CommandPalette, key("esc")),
         Some(Command::Cancel)
     );
     assert_eq!(
-        registry.resolve(CommandScope::HelpOverlay, key("?")),
-        Some(Command::ToggleHelp)
+        registry.resolve(CommandScope::CommandPalette, key("?")),
+        Some(Command::ToggleCommandPalette)
     );
 }
 
@@ -469,10 +473,18 @@ fn the_pane_boundary_commands_take_configured_keys() {
 #[test]
 fn palette_enumeration_includes_unbound_commands_without_changing_key_dispatch() {
     let registry = effective(&[("resource_stop", &[])]);
-    let stop = registry.all_in_scope(CommandScope::ResourcePanel(0))
-        .find(|entry| entry.id == "resource_stop").expect("unbound Stop is discoverable");
+    let stop = registry
+        .all_in_scope(CommandScope::ResourcePanel(0))
+        .find(|entry| entry.id == "resource_stop")
+        .expect("unbound Stop is discoverable");
     assert!(stop.keys.is_empty());
-    assert_eq!(registry.resolve(CommandScope::ResourcePanel(0), key("s")), None);
-    assert!(!registry.all_in_scope(CommandScope::ProviderSelector)
-        .any(|entry| entry.id == "resource_stop"));
+    assert_eq!(
+        registry.resolve(CommandScope::ResourcePanel(0), key("s")),
+        None
+    );
+    assert!(
+        !registry
+            .all_in_scope(CommandScope::ProviderSelector)
+            .any(|entry| entry.id == "resource_stop")
+    );
 }

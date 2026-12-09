@@ -4409,3 +4409,32 @@ fn the_pane_boundary_survives_provider_workspace_navigation() {
 
     assert_eq!(app.state().pane_boundary.resources_percent(), chosen);
 }
+
+#[test]
+fn command_palette_opens_from_empty_panels_and_provider_selector() {
+    let mut app = App::new();
+    for opener in [':', '?'] {
+        let command = app
+            .resolve_command(Key::character(opener))
+            .expect("palette key");
+        app.invoke(command);
+        assert!(app.state().command_palette.is_some());
+        let cancel = app.resolve_command(Key::parse("esc").unwrap()).unwrap();
+        app.invoke(cancel);
+    }
+    app.invoke(Command::FocusProviders);
+    app.invoke(app.resolve_command(Key::character(':')).unwrap());
+    let palette = app.state().command_palette.as_ref().unwrap();
+    assert!(
+        palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == Command::Refresh)
+    );
+    assert!(
+        !palette
+            .entries
+            .iter()
+            .any(|entry| matches!(entry.command, Command::Resource(_)))
+    );
+}
