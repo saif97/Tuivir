@@ -1,4 +1,5 @@
 use super::{Command, CommandScope};
+use crate::domain::{ProviderId, ResourceTarget};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaletteEntry {
@@ -16,6 +17,8 @@ pub struct PaletteEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CommandPalette {
     pub target: String,
+    pub(super) provider_id: Option<ProviderId>,
+    pub(super) resource_target: Option<ResourceTarget>,
     pub scope: CommandScope,
     pub query: String,
     pub selected: usize,

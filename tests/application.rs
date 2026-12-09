@@ -4641,3 +4641,21 @@ fn palette_hides_commands_that_become_unavailable_while_searching() {
     );
     assert!(app.state().command_palette.is_some());
 }
+
+#[test]
+fn palette_closes_when_refresh_changes_the_selected_resource() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx"), ("b", "worker", "nginx")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "stop");
+    let refresh = refresh_request(app.update(AppEvent::RefreshTimerElapsed));
+    app.update(refresh_completed(
+        refresh,
+        Ok(snapshot(&[("b", "worker", "nginx")])),
+    ));
+    assert!(app.state().command_palette.is_none());
+}

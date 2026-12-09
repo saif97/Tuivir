@@ -1695,6 +1695,14 @@ impl App {
             })
             .unwrap_or_else(|| "Tuivir".to_owned());
         self.state.command_palette = Some(CommandPalette {
+            provider_id: self
+                .state
+                .active_workspace()
+                .map(|workspace| workspace.id().clone()),
+            resource_target: self
+                .state
+                .active_workspace()
+                .and_then(ProviderWorkspaceState::selected_resource_target),
             target,
             scope,
             query: String::new(),
@@ -1709,6 +1717,19 @@ impl App {
         let Some(mut palette) = self.state.command_palette.take() else {
             return;
         };
+        if palette.provider_id
+            != self
+                .state
+                .active_workspace()
+                .map(|workspace| workspace.id().clone())
+            || palette.resource_target
+                != self
+                    .state
+                    .active_workspace()
+                    .and_then(ProviderWorkspaceState::selected_resource_target)
+        {
+            return;
+        }
         let entries = self
             .commands
             .all_in_scope(palette.scope)
