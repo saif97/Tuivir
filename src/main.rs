@@ -689,7 +689,7 @@ async fn run(
                     app.state(),
                     &measured,
                 ));
-                presentation::render_with_layout(app.state(), frame, &measured);
+                presentation::render_base_with_layout(app.state(), frame, &measured);
                 if let (Some(session), Some(shell)) = (
                     app.state().visible_running_resource_shell_session(),
                     measured.resource_shell,
@@ -701,13 +701,13 @@ async fn run(
                     );
                     if let Some(screen) = resource_shell_runtime.screen(session.id) {
                         presentation::render_resource_shell_screen(screen, frame, shell.terminal);
-                        presentation::render_overlays(app.state(), frame);
                     }
                     // This acknowledgement comes only after the visible terminal
                     // has been rendered. Hidden sessions leave their coalesced
                     // wakeup pending while their PTYs continue draining output.
                     resource_shell_runtime.acknowledge_output(session.id);
                 }
+                presentation::render_overlays(app.state(), frame);
                 layout = Some(measured);
             }) {
                 break Err(error);

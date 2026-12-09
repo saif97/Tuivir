@@ -61,6 +61,12 @@ pub fn render(state: &AppState, frame: &mut Frame<'_>) {
 /// The host measures once per frame and keeps that layout for mouse routing, so
 /// what the user clicks is what they see.
 pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
+    render_base_with_layout(state, frame, layout);
+    render_overlays(state, frame);
+}
+
+/// Draw the shell before live terminal cells and modal surfaces are composed.
+pub fn render_base_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
     let theme = state.theme;
     frame.render_widget(Block::default().style(theme.surface()), frame.area());
     if let (Some(session), Some(shell)) = (
@@ -77,7 +83,6 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             );
         }
         render_resource_shell_state(Some(session), frame, shell.terminal);
-        render_overlays(state, frame);
         return;
     }
     render_provider_bar(state, frame, layout);
@@ -102,7 +107,6 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
                 )),
                 layout.workspace,
             );
-            render_overlays(state, frame);
             return;
         };
 
@@ -131,12 +135,32 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             layout.configuration.as_ref(),
         );
     }
-
-    render_overlays(state, frame);
 }
 
 /// Draw modal surfaces after the host has painted any live terminal cells.
 pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
+    let theme = state.theme;
+    render_command_palette(state, frame);
+    if let (Some(error), Some(area)) = (
+        &state.command_error,
+        command_error_area(state, frame.area()),
+    ) {
+        frame.render_widget(Clear, area);
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::styled(error.as_str(), theme.style(ThemeRole::Error)),
+                Line::from("Press Esc to dismiss."),
+            ])
+            .wrap(ratatui::widgets::Wrap { trim: true })
+            .block(modal_block(theme, " Command failed ", ThemeRole::Error)),
+            area,
+        );
+    }
+
+    render_confirmation(state, frame);
+}
+
+fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
     let theme = state.theme;
     if let (Some(palette), Some(area)) = (
         &state.command_palette,
@@ -244,24 +268,6 @@ pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
             );
         }
     }
-
-    if let (Some(error), Some(area)) = (
-        &state.command_error,
-        command_error_area(state, frame.area()),
-    ) {
-        frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new(vec![
-                Line::styled(error.as_str(), theme.style(ThemeRole::Error)),
-                Line::from("Press Esc to dismiss."),
-            ])
-            .wrap(ratatui::widgets::Wrap { trim: true })
-            .block(modal_block(theme, " Command failed ", ThemeRole::Error)),
-            area,
-        );
-    }
-
-    render_confirmation(state, frame);
 }
 
 fn shell_prefix_hint(prefix: crate::application::Key) -> String {
