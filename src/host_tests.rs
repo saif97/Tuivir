@@ -1302,3 +1302,29 @@ fn mouse_detail_click_focuses_details_without_live_terminal() {
         tuivir::application::FocusedPane::Details
     );
 }
+
+#[test]
+fn palette_claims_input_before_a_visible_resource_shell() {
+    let mut app = app_on_a_loaded_workspace();
+    app.invoke(Command::OpenShell);
+    let session_id = app.state().resource_shell_sessions[0].id;
+    app.update(AppEvent::ResourceShellStarted { session_id });
+    let mut router = ShellInputRouter::default();
+    for character in [':', '?'] {
+        assert!(
+            matches!(router.route(session_id, KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)),
+            ShellKeyRoute::ToPty(bytes) if bytes == character.to_string().as_bytes())
+        );
+    }
+    app.invoke(Command::ToggleCommandPalette);
+    assert!(
+        app.state()
+            .keyboard_running_resource_shell_session()
+            .is_none()
+    );
+    for code in [KeyCode::Enter, KeyCode::Char('r'), KeyCode::Esc] {
+        assert!(resolve_modal_key_command(&app, KeyEvent::new(code, KeyModifiers::NONE)).is_some());
+    }
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24));
+    assert!(layout.overlay.is_some());
+}

@@ -447,9 +447,7 @@ fn resolve_key_command(app: &App, event: KeyEvent) -> Option<Command> {
 /// Session can reclaim input. In particular, Enter must confirm Quit rather
 /// than refocus the terminal and send it a newline.
 fn resolve_modal_key_command(app: &App, event: KeyEvent) -> Option<Command> {
-    app.state()
-        .confirmation
-        .is_some()
+    (app.state().confirmation.is_some() || app.state().command_palette.is_some())
         .then(|| resolve_key_command(app, event))
         .flatten()
 }
@@ -703,6 +701,7 @@ async fn run(
                     );
                     if let Some(screen) = resource_shell_runtime.screen(session.id) {
                         presentation::render_resource_shell_screen(screen, frame, shell.terminal);
+                        presentation::render_overlays(app.state(), frame);
                     }
                     // This acknowledgement comes only after the visible terminal
                     // has been rendered. Hidden sessions leave their coalesced
@@ -780,6 +779,7 @@ async fn run(
                             .state()
                             .visible_running_resource_shell_session()
                             .and_then(|session| {
+                                if layout.as_ref()?.overlay.is_some() { return None; }
                                 let viewport = layout.as_ref()?.resource_shell?.terminal;
                                 let modes = resource_shell_runtime.input_modes(session.id)?;
                                 Some((

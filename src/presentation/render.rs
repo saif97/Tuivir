@@ -77,7 +77,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             );
         }
         render_resource_shell_state(Some(session), frame, shell.terminal);
-        render_confirmation(state, frame);
+        render_overlays(state, frame);
         return;
     }
     render_provider_bar(state, frame, layout);
@@ -102,6 +102,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
                 )),
                 layout.workspace,
             );
+            render_overlays(state, frame);
             return;
         };
 
@@ -131,6 +132,12 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         );
     }
 
+    render_overlays(state, frame);
+}
+
+/// Draw modal surfaces after the host has painted any live terminal cells.
+pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
+    let theme = state.theme;
     if let (Some(palette), Some(area)) = (
         &state.command_palette,
         command_palette_area(state, frame.area()),
