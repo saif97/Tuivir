@@ -216,7 +216,7 @@ pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
             spans.push(Span::styled(
                 format!(
                     "  · {}{}",
-                    palette.target,
+                    entry.scope_label,
                     if entry.recent { " · Recent" } else { "" }
                 ),
                 theme.style(ThemeRole::Muted),

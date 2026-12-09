@@ -154,7 +154,7 @@ pub struct AppState {
     /// hint is omitted.
     pub hints: KeyHints,
     /// A compact, scope-correct subset of Commands shown at the bottom of the
-    /// screen. The help overlay remains the complete reference.
+    /// screen. The Command palette remains the complete reference.
     pub command_bar: Vec<HelpEntry>,
     #[doc(hidden)]
     pub pending_details_copy: Option<String>,
@@ -1723,6 +1723,17 @@ impl App {
                     .map(ToString::to_string)
                     .unwrap_or_default(),
                 description: entry.description.to_owned(),
+                scope_label: match entry.command {
+                    Command::Resource(_)
+                    | Command::OpenShell
+                    | Command::OpenShellInDetails
+                    | Command::StartResourceShell => palette.target.clone(),
+                    _ => self
+                        .state
+                        .active_workspace()
+                        .map(|workspace| workspace.name().to_owned())
+                        .unwrap_or_else(|| "Tuivir".to_owned()),
+                },
                 matched_description: Vec::new(),
                 matched_id: Vec::new(),
             })

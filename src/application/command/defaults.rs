@@ -150,6 +150,7 @@ pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
         default_keys: &["q"],
     },
     CommandDefinition {
+        // Keep the existing configuration ID when replacing Help with the palette.
         id: "app_help",
         description: "Commands",
         command: Command::ToggleCommandPalette,

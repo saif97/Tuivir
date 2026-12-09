@@ -7,6 +7,7 @@ pub struct PaletteEntry {
     pub command: Command,
     pub key: String,
     pub description: String,
+    pub scope_label: String,
     /// Character indices, rather than byte offsets, for terminal highlighting.
     pub matched_description: Vec<usize>,
     pub matched_id: Vec<usize>,

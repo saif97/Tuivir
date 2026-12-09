@@ -59,7 +59,14 @@ Tuivir discovers installed providers automatically. Browse resources, inspect
 logs and stats, open shells, and manage resource lifecycles. Supported resources
 also offer CPU and memory editing in **Settings**.
 
-Press `?` for help or `q` to quit. The footer shows available commands.
+Press `:` or `?` to open the Command palette, or `q` to quit. The footer
+shows available Commands. The palette replaces help: leave the search empty
+to browse, or fuzzy-search Command names and IDs. Use Up/Down to select,
+Enter to run, Tab to complete, and Esc to close. It hides unavailable Commands
+and remembers up to five recent Commands for the current run.
+
+While a Resource Shell owns input, `:` and `?` go to the shell. Press
+`Ctrl+t q` to return input to Tuivir before opening the palette.
 
 ## Configuration
 
@@ -81,7 +88,9 @@ video keep focus and selection visible. Resource Shell output retains its own
 terminal colours.
 
 Only include commands you want to change. Each list replaces the defaults;
-`[]` disables a command. Keys are case-sensitive.
+`[]` removes a Command's direct Keybindings; it remains available through the
+palette. Keys are case-sensitive. The existing `app_help` configuration ID
+controls the palette opener (defaults: `[":", "?"]`).
 
 Tuivir also respects `$XDG_CONFIG_HOME/tuivir/config.toml`. Set
 `TUIVIR_CONFIG_FILE` to an absolute path to use another file.
