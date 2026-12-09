@@ -37,6 +37,24 @@ fn a_terminal_theme_can_be_configured_alongside_keybindings() {
     );
 }
 
+#[test]
+fn colour_capabilities_choose_a_readable_theme_even_without_a_config_file() {
+    use tuivir::application::Theme;
+    for (colour_term, no_color, expected) in [
+        (Some("truecolor"), None, Theme::Mocha),
+        (Some("24bit"), Some(""), Theme::Mocha),
+        (None, None, Theme::Terminal),
+        (Some("truecolor"), Some("1"), Theme::Monochrome),
+    ] {
+        let env = Env {
+            colour_term: colour_term.map(str::to_owned),
+            no_color: no_color.map(str::to_owned),
+            ..Env::default()
+        };
+        assert_eq!(load(&env, &MemoryFs::empty()).unwrap().theme, expected);
+    }
+}
+
 /// An in-memory filesystem for configuration tests, so they never touch a real
 /// home directory.
 struct MemoryFs {
@@ -325,6 +343,7 @@ fn an_explicit_file_is_unaffected_by_a_relative_xdg_config_home() {
         config_file: Some(path.clone()),
         xdg_config_home: Some(PathBuf::from("relative-xdg")),
         home: Some(PathBuf::from("/home/me")),
+        ..Env::default()
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_restart\" = [\"x\"]\n");
 

@@ -63,13 +63,22 @@ Press `?` for help or `q` to quit. The footer shows available commands.
 
 ## Configuration
 
-Create `~/.config/tuivir/config.toml` to customize keybindings:
+Create `~/.config/tuivir/config.toml` to customize the shell and keybindings:
 
 ```toml
+theme = "mocha" # or "terminal" to use your terminal palette
+
 [keybindings]
 app_quit = ["q"]
 app_refresh = ["ctrl+r"]
 ```
+
+Catppuccin Mocha is used on true-colour terminals (`COLORTERM=truecolor` or
+`24bit`, or a `TERM` containing `direct`/`truecolor`). Other terminals use the
+terminal palette. Set `theme = "terminal"` for a light terminal or to inherit
+its colours. A non-empty `NO_COLOR` disables shell colours; bold and reverse
+video keep focus and selection visible. Resource Shell output retains its own
+terminal colours.
 
 Only include commands you want to change. Each list replaces the defaults;
 `[]` disables a command. Keys are case-sensitive.

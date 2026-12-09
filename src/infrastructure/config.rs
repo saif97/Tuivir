@@ -27,6 +27,10 @@ pub struct Env {
     pub xdg_config_home: Option<PathBuf>,
     /// `$HOME`: the base for the `~/.config` fallback.
     pub home: Option<PathBuf>,
+    /// Terminal colour evidence, read only at startup.
+    pub colour_term: Option<String>,
+    pub term: Option<String>,
+    pub no_color: Option<String>,
 }
 
 impl Env {
@@ -36,6 +40,31 @@ impl Env {
             config_file: std::env::var_os("TUIVIR_CONFIG_FILE").map(PathBuf::from),
             xdg_config_home: std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
             home: std::env::var_os("HOME").map(PathBuf::from),
+            colour_term: std::env::var("COLORTERM").ok(),
+            term: std::env::var("TERM").ok(),
+            no_color: std::env::var_os("NO_COLOR")
+                .map(|value| value.to_string_lossy().into_owned()),
+        }
+    }
+
+    fn effective_theme(&self, configured: Theme) -> Theme {
+        if self
+            .no_color
+            .as_ref()
+            .is_some_and(|value| !value.is_empty())
+        {
+            return Theme::Monochrome;
+        }
+        let true_colour = self.colour_term.as_deref().is_some_and(|value| {
+            value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
+        }) || self
+            .term
+            .as_deref()
+            .is_some_and(|value| value.contains("direct") || value.contains("truecolor"));
+        if configured == Theme::Mocha && !true_colour {
+            Theme::Terminal
+        } else {
+            configured
         }
     }
 }
@@ -123,6 +152,12 @@ impl fmt::Display for LoadError {
 /// With no explicit file and no discoverable file, Tuivir uses the defaults
 /// and creates nothing.
 pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<Config, LoadError> {
+    let mut config = load_file(env, reader)?;
+    config.theme = env.effective_theme(config.theme);
+    Ok(config)
+}
+
+fn load_file(env: &Env, reader: &dyn ReadFile) -> Result<Config, LoadError> {
     // An explicit file always wins and must be absolute; a discovered file is
     // optional, so its absence is not an error.
     let (path, explicit) = match env.config_file.clone() {
