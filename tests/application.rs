@@ -4438,3 +4438,51 @@ fn command_palette_opens_from_empty_panels_and_provider_selector() {
             .any(|entry| matches!(entry.command, Command::Resource(_)))
     );
 }
+
+fn palette_type(app: &mut App, text: &str) {
+    for character in text.chars() {
+        let command = app
+            .resolve_command(Key::character(character))
+            .expect("palette owns text");
+        app.invoke(command);
+    }
+}
+
+#[test]
+fn palette_fuzzy_searches_descriptions_and_ids_and_completes_selection() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "rST");
+    let palette = app.state().command_palette.as_ref().unwrap();
+    assert_eq!(
+        palette.entries[0].command,
+        Command::Resource(ResourceCommand::Restart)
+    );
+    assert_eq!(palette.entries[0].matched_description, vec![0, 2, 3]);
+    app.invoke(app.resolve_command(Key::parse("tab").unwrap()).unwrap());
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().query,
+        "Restart"
+    );
+    app.invoke(app.resolve_command(Key::parse("esc").unwrap()).unwrap());
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "RESOURCE_STOP");
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().entries[0].id,
+        "resource_stop"
+    );
+    palette_type(&mut app, "zzzz");
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+}

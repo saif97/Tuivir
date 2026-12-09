@@ -1,4 +1,7 @@
-use super::{ConfigurationChange, ConfigurationDraft, ConfigurationReview, ResourceConfiguration};
+use super::{
+    CommandPalette, ConfigurationChange, ConfigurationDraft, ConfigurationReview, Named,
+    PaletteEntry, ResourceConfiguration,
+};
 use std::collections::HashMap;
 
 use super::workspace::{DetailCompletion, ProviderWorkspaceState};
@@ -341,20 +344,6 @@ pub struct HelpEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PaletteEntry {
-    pub id: &'static str,
-    pub command: Command,
-    pub key: String,
-    pub description: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CommandPalette {
-    pub target: String,
-    pub entries: Vec<PaletteEntry>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResourceCommandInvocation {
     pub provider_id: ProviderId,
     pub provider_name: String,
@@ -607,6 +596,9 @@ impl App {
     /// scope. The caller normalizes the terminal event into the registry's
     /// [`Key`] type, so this never sees a crossterm event.
     pub fn resolve_command(&self, key: Key) -> Option<Command> {
+        if self.state.command_palette.is_some() {
+            return Some(Command::PaletteKey(key));
+        }
         if self.active_scope() == CommandScope::ConfigurationInput
             && let Some(character) = key.text_character()
         {
@@ -881,6 +873,39 @@ impl App {
                             _ => {}
                         }
                     }
+                }
+                Vec::new()
+            }
+            Command::PaletteKey(key) => {
+                if key == Key::named(Named::Esc) {
+                    self.state.command_palette = None;
+                } else if let Some(palette) = &mut self.state.command_palette {
+                    match key {
+                        key if key == Key::named(Named::Up) => {
+                            palette.selected = palette.selected.saturating_sub(1)
+                        }
+                        key if key == Key::named(Named::Down) => {
+                            palette.selected =
+                                (palette.selected + 1).min(palette.entries.len().saturating_sub(1))
+                        }
+                        key if key == Key::named(Named::Tab) => {
+                            if let Some(entry) = palette.entries.get(palette.selected) {
+                                palette.query = entry.description.clone();
+                                palette.selected = 0;
+                            }
+                        }
+                        key if key == Key::named(Named::Backspace) => {
+                            palette.query.pop();
+                            palette.selected = 0;
+                        }
+                        key => {
+                            if let Some(character) = key.text_character() {
+                                palette.query.push(character);
+                                palette.selected = 0;
+                            }
+                        }
+                    }
+                    self.refresh_palette();
                 }
                 Vec::new()
             }
@@ -1639,9 +1664,24 @@ impl App {
                     .map(|workspace| workspace.name().to_owned())
             })
             .unwrap_or_else(|| "Tuivir".to_owned());
+        self.state.command_palette = Some(CommandPalette {
+            target,
+            scope,
+            query: String::new(),
+            selected: 0,
+            total: 0,
+            entries: Vec::new(),
+        });
+        self.refresh_palette();
+    }
+
+    fn refresh_palette(&mut self) {
+        let Some(mut palette) = self.state.command_palette.take() else {
+            return;
+        };
         let entries = self
             .commands
-            .all_in_scope(scope)
+            .all_in_scope(palette.scope)
             .filter(|entry| self.palette_command_available(entry.command))
             .map(|entry| PaletteEntry {
                 id: entry.id,
@@ -1652,9 +1692,12 @@ impl App {
                     .map(ToString::to_string)
                     .unwrap_or_default(),
                 description: entry.description.to_owned(),
+                matched_description: Vec::new(),
+                matched_id: Vec::new(),
             })
             .collect();
-        self.state.command_palette = Some(CommandPalette { target, entries });
+        palette.search(entries);
+        self.state.command_palette = Some(palette);
     }
 
     fn palette_command_available(&self, command: Command) -> bool {

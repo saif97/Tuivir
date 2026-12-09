@@ -51,6 +51,8 @@ pub enum Command {
     FinishConfigurationField,
     Quit,
     ToggleCommandPalette,
+    /// Input owned by the open Command palette.
+    PaletteKey(Key),
     /// Refreshes the Active Workspace now rather than waiting for the clock.
     Refresh,
     FocusProviders,
