@@ -161,6 +161,16 @@ pub struct AppState {
 }
 
 impl AppState {
+    fn selected_details_text(&self) -> Option<String> {
+        if self.configuration_selected() {
+            self.selected_configuration()
+                .and_then(ConfigurationDraft::selected_value_text)
+        } else {
+            self.active_workspace()
+                .and_then(ProviderWorkspaceState::selected_detail_text)
+        }
+    }
+
     pub fn selected_configuration(&self) -> Option<&ConfigurationDraft> {
         let workspace = self.active_workspace()?;
         let target = workspace.selected_resource_target()?;
@@ -911,7 +921,6 @@ impl App {
                     self.state.command_palette = None;
                 } else if let Some(palette) = &mut self.state.command_palette {
                     palette.edit(key);
-                    self.refresh_palette();
                 }
                 Vec::new()
             }
@@ -1005,15 +1014,7 @@ impl App {
                 Vec::new()
             }
             Command::CopyDetails => {
-                self.state.pending_details_copy = if self.state.configuration_selected() {
-                    self.state
-                        .selected_configuration()
-                        .and_then(ConfigurationDraft::selected_value_text)
-                } else {
-                    self.state
-                        .active_workspace()
-                        .and_then(ProviderWorkspaceState::selected_detail_text)
-                };
+                self.state.pending_details_copy = self.state.selected_details_text();
                 Vec::new()
             }
             Command::BeginDetailsSelection { point } => {
@@ -1686,7 +1687,6 @@ impl App {
             total: 0,
             entries: Vec::new(),
         });
-        self.refresh_palette();
     }
 
     fn refresh_palette(&mut self) {
@@ -1759,19 +1759,7 @@ impl App {
         }
         match command {
             Command::ToggleCommandPalette => false,
-            Command::CopyDetails => {
-                if self.state.configuration_selected() {
-                    self.state
-                        .selected_configuration()
-                        .and_then(ConfigurationDraft::selected_value_text)
-                        .is_some()
-                } else {
-                    self.state
-                        .active_workspace()
-                        .and_then(ProviderWorkspaceState::selected_detail_text)
-                        .is_some()
-                }
-            }
+            Command::CopyDetails => self.state.selected_details_text().is_some(),
             Command::FocusResourcePanel(index) => self
                 .state
                 .active_workspace()
