@@ -33,6 +33,8 @@ pub struct ScreenLayout {
     pub provider_workspaces: Vec<Rect>,
     /// Absent until a Provider Workspace is active.
     pub panes: Option<WorkspacePanes>,
+    /// Minimum terminal size when the frames cannot retain one content row.
+    pub minimum_size: Option<(u16, u16)>,
     /// The region the topmost modal owns, when one is open.
     pub overlay: Option<Rect>,
     /// The currently visible Resource Shell Session terminal and, when
@@ -83,6 +85,7 @@ impl ScreenLayout {
                 active_target: None,
                 provider_workspaces: Vec::new(),
                 panes: None,
+                minimum_size: None,
                 configuration: None,
                 overlay: None,
                 resource_shell: Some(ResourceShellLayout {
@@ -129,7 +132,21 @@ impl ScreenLayout {
             x = x.saturating_add(width);
         }
 
-        let panes = measure_panes(state, workspace);
+        let panel_count = state
+            .active_workspace()
+            .map_or(0, |provider| match provider.presentation() {
+                WorkspacePresentation::Ready(view) => view.panels().len(),
+                _ => 1,
+            })
+            .max(1);
+        let required_height = (panel_count * 3 + 2).min(u16::MAX as usize) as u16;
+        let minimum_size =
+            (area.width < 7 || area.height < required_height).then_some((7, required_height));
+        let panes = if minimum_size.is_none() {
+            measure_panes(state, workspace)
+        } else {
+            None
+        };
         let configuration = panes
             .as_ref()
             .and_then(|panes| super::render::configuration_layout(state, panes.detail_content));
@@ -150,6 +167,7 @@ impl ScreenLayout {
             active_target,
             provider_workspaces,
             panes,
+            minimum_size,
             overlay: overlay_area(state, area),
             resource_shell,
             configuration,

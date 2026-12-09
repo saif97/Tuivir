@@ -114,42 +114,53 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
     render_provider_bar(state, frame, layout);
     render_command_bar(state, frame, layout.status);
 
-    let (Some(provider), Some(panes)) = (state.active_workspace(), layout.panes.as_ref()) else {
+    if let Some((width, height)) = layout.minimum_size {
         frame.render_widget(
-            Paragraph::new("No providers discovered")
-                .block(Block::default().title(" Workspace ").borders(Borders::ALL)),
+            Paragraph::new(format!(
+                "Terminal too small · resize to at least {width}×{height}"
+            ))
+            .wrap(ratatui::widgets::Wrap { trim: true }),
             layout.workspace,
         );
-        return;
-    };
+    } else {
+        let (Some(provider), Some(panes)) = (state.active_workspace(), layout.panes.as_ref())
+        else {
+            frame.render_widget(
+                Paragraph::new("No providers discovered")
+                    .block(Block::default().title(" Workspace ").borders(Borders::ALL)),
+                layout.workspace,
+            );
+            return;
+        };
 
-    let columns = [panes.resources, panes.details];
-    let presentation = provider.presentation();
-    let workspace_view = match &presentation {
-        WorkspacePresentation::Ready(view) => Some(view),
-        WorkspacePresentation::Loading { .. } | WorkspacePresentation::Error { .. } => None,
-    };
-    render_workspace_panel(
-        &presentation,
-        matches!(&state.focused_pane, FocusedPane::Resources),
-        &state.hints.focus_resource_panels,
-        &state.running_commands,
-        frame,
-        columns[0],
-        &panes.resource_panels,
-    );
-    render_details_panel(
-        provider.name(),
-        state,
-        workspace_view,
-        state.visible_resource_shell_session(),
-        &state.running_commands,
-        state.focused_pane == FocusedPane::Details,
-        state.hints.focus_details.as_deref(),
-        frame,
-        columns[1],
-        layout.configuration.as_ref(),
-    );
+        let columns = [panes.resources, panes.details];
+        let presentation = provider.presentation();
+        let workspace_view = match &presentation {
+            WorkspacePresentation::Ready(view) => Some(view),
+            WorkspacePresentation::Loading { .. } | WorkspacePresentation::Error { .. } => None,
+        };
+        render_workspace_panel(
+            &presentation,
+            matches!(&state.focused_pane, FocusedPane::Resources),
+            &state.hints.focus_resource_panels,
+            &state.running_commands,
+            frame,
+            columns[0],
+            &panes.resource_panels,
+        );
+        render_details_panel(
+            provider.name(),
+            state,
+            workspace_view,
+            state.visible_resource_shell_session(),
+            &state.running_commands,
+            state.focused_pane == FocusedPane::Details,
+            state.hints.focus_details.as_deref(),
+            frame,
+            columns[1],
+            layout.configuration.as_ref(),
+        );
+    }
 
     if let (Some(help), Some(area)) = (&state.help_overlay, help_overlay_area(state, frame.area()))
     {

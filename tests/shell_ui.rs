@@ -118,3 +118,25 @@ fn resource_panels_share_spare_rows_evenly_after_fitting_their_content() {
         }
     }
 }
+
+#[test]
+fn short_terminals_shrink_panels_from_the_bottom_then_ask_for_more_space() {
+    let app = workspace(&[7, 2, 0]);
+    let panes = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 15))
+        .panes
+        .unwrap();
+    assert_eq!(
+        panes
+            .resource_panels
+            .iter()
+            .map(|area| area.height)
+            .collect::<Vec<_>>(),
+        [7, 3, 3]
+    );
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 10));
+    let screen = render_to_text(app.state(), 100, 10);
+    assert!(screen.contains("Terminal too small"), "{screen}");
+    assert!(screen.contains("7×11"), "{screen}");
+    assert!(layout.panes.is_none(), "hidden rows must not accept clicks");
+    assert_eq!(app.state().pane_boundary.resources_percent(), 48);
+}
