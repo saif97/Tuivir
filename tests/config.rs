@@ -16,6 +16,27 @@ fn key(text: &str) -> Key {
     Key::parse(text).expect("a valid key")
 }
 
+#[test]
+fn a_terminal_theme_can_be_configured_alongside_keybindings() {
+    let path = PathBuf::from("/cfg/tuivir.toml");
+    let env = Env {
+        config_file: Some(path.clone()),
+        ..Env::default()
+    };
+    let fs = MemoryFs::with(
+        path,
+        "theme = \"terminal\"\n[keybindings]\nresource_restart = [\"x\"]\n",
+    );
+    let config = load(&env, &fs).expect("theme and keybindings must load together");
+    assert_eq!(config.theme, tuivir::application::Theme::Terminal);
+    assert_eq!(
+        config
+            .commands
+            .resolve(CommandScope::ResourceView, key("x")),
+        Some(Command::Resource(ResourceCommand::Restart))
+    );
+}
+
 /// An in-memory filesystem for configuration tests, so they never touch a real
 /// home directory.
 struct MemoryFs {
@@ -54,7 +75,7 @@ fn an_explicit_config_file_overrides_one_binding_and_leaves_the_rest() {
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_delete\" = [\"x\"]\n");
 
-    let registry = load(&env, &fs).expect("a valid configuration");
+    let registry = load(&env, &fs).expect("a valid configuration").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),
@@ -88,7 +109,7 @@ fn resource_shell_controls_layer_over_their_defaults() {
          toggle_zoom = []\n",
     );
 
-    let registry = load(&env, &fs).expect("a valid configuration");
+    let registry = load(&env, &fs).expect("a valid configuration").commands;
 
     assert_eq!(
         registry.resource_shell_controls(),
@@ -174,7 +195,7 @@ fn an_empty_explicit_config_file_means_compiled_defaults() {
     };
     let fs = MemoryFs::with(path, "");
 
-    let registry = load(&env, &fs).expect("an empty file is valid");
+    let registry = load(&env, &fs).expect("an empty file is valid").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("r")),
@@ -219,7 +240,7 @@ fn xdg_config_home_is_used_when_no_explicit_file_is_set() {
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_restart\" = [\"x\"]\n");
 
-    let registry = load(&env, &fs).expect("a valid configuration");
+    let registry = load(&env, &fs).expect("a valid configuration").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),
@@ -241,7 +262,7 @@ fn home_config_is_used_when_xdg_is_unset() {
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_restart\" = [\"x\"]\n");
 
-    let registry = load(&env, &fs).expect("a valid configuration");
+    let registry = load(&env, &fs).expect("a valid configuration").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),
@@ -285,7 +306,9 @@ fn an_empty_xdg_config_home_means_unset_rather_than_relative() {
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_restart\" = [\"x\"]\n");
 
-    let registry = load(&env, &fs).expect("an empty XDG_CONFIG_HOME falls back to home");
+    let registry = load(&env, &fs)
+        .expect("an empty XDG_CONFIG_HOME falls back to home")
+        .commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),
@@ -305,7 +328,7 @@ fn an_explicit_file_is_unaffected_by_a_relative_xdg_config_home() {
     };
     let fs = MemoryFs::with(path, "[keybindings]\n\"resource_restart\" = [\"x\"]\n");
 
-    let registry = load(&env, &fs).expect("a valid configuration");
+    let registry = load(&env, &fs).expect("a valid configuration").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),
@@ -321,7 +344,9 @@ fn a_missing_discovered_file_means_compiled_defaults_and_creates_nothing() {
     };
     let fs = MemoryFs::empty();
 
-    let registry = load(&env, &fs).expect("a missing discovered file is not an error");
+    let registry = load(&env, &fs)
+        .expect("a missing discovered file is not an error")
+        .commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("r")),
@@ -333,7 +358,9 @@ fn a_missing_discovered_file_means_compiled_defaults_and_creates_nothing() {
 #[test]
 fn nothing_is_configured_and_nothing_exists_so_compiled_defaults_apply() {
     let env = Env::default();
-    let registry = load(&env, &MemoryFs::empty()).expect("no configuration is valid");
+    let registry = load(&env, &MemoryFs::empty())
+        .expect("no configuration is valid")
+        .commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("r")),
@@ -371,7 +398,7 @@ fn an_unknown_field_is_rejected_and_names_itself() {
     };
     let fs = MemoryFs::with(
         path,
-        "theme = \"dark\"\n\n[keybindings]\n\"app_quit\" = [\"q\"]\n",
+        "colourz = \"dark\"\n\n[keybindings]\n\"app_quit\" = [\"q\"]\n",
     );
 
     let error = load(&env, &fs).unwrap_err();
@@ -380,7 +407,7 @@ fn an_unknown_field_is_rejected_and_names_itself() {
     };
     assert_eq!(path, PathBuf::from("/cfg/tuivir.toml"));
     assert!(
-        message.contains("theme"),
+        message.contains("colourz"),
         "the diagnostic must name the field the user wrote, got {message:?}"
     );
 }
@@ -547,7 +574,7 @@ fn the_real_filesystem_reader_reads_a_file_from_disk() {
 
     let registry = load(&env, &FileSystemReader);
     let _ = std::fs::remove_file(&path);
-    let registry = registry.expect("reads the real file from disk");
+    let registry = registry.expect("reads the real file from disk").commands;
 
     assert_eq!(
         registry.resolve(CommandScope::ResourceView, key("x")),

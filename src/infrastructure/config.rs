@@ -6,7 +6,14 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::application::{CommandRegistry, KeybindingError, ResourceShellControls};
+use crate::application::{CommandRegistry, KeybindingError, ResourceShellControls, Theme};
+
+/// Startup configuration, validated before the host enters raw mode.
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    pub commands: CommandRegistry,
+    pub theme: Theme,
+}
 
 /// The environment Tuivir consults to discover its configuration file.
 ///
@@ -115,7 +122,7 @@ impl fmt::Display for LoadError {
 ///
 /// With no explicit file and no discoverable file, Tuivir uses the defaults
 /// and creates nothing.
-pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadError> {
+pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<Config, LoadError> {
     // An explicit file always wins and must be absolute; a discovered file is
     // optional, so its absence is not an error.
     let (path, explicit) = match env.config_file.clone() {
@@ -127,7 +134,7 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
         }
         None => match discovered_path(env)? {
             Some(path) => (path, false),
-            None => return Ok(CommandRegistry::builtin()),
+            None => return Ok(Config::default()),
         },
     };
     let contents = match reader.read(&path) {
@@ -138,12 +145,12 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
             }
             // A missing discovered file means compiled defaults, and Tuivir
             // creates nothing and searches no project directory.
-            return Ok(CommandRegistry::builtin());
+            return Ok(Config::default());
         }
         Err(_) => return Err(LoadError::Unreadable { path }),
     };
     if contents.trim().is_empty() {
-        return Ok(CommandRegistry::builtin());
+        return Ok(Config::default());
     }
     let raw: RawConfig = match toml::from_str(&contents) {
         Ok(raw) => raw,
@@ -154,14 +161,19 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
             });
         }
     };
+    let theme = match raw.theme.unwrap_or(RawTheme::Mocha) {
+        RawTheme::Mocha => Theme::Mocha,
+        RawTheme::Terminal => Theme::Terminal,
+    };
     let overrides = raw.into_overrides();
     let registry = CommandRegistry::effective(&overrides.keybindings);
     let shell_controls =
         ResourceShellControls::effective(overrides.shell_prefix, overrides.shell_keybindings);
     match (registry, shell_controls) {
-        (Ok(registry), Ok(shell_controls)) => {
-            Ok(registry.with_resource_shell_controls(shell_controls))
-        }
+        (Ok(registry), Ok(shell_controls)) => Ok(Config {
+            commands: registry.with_resource_shell_controls(shell_controls),
+            theme,
+        }),
         (registry, shell_controls) => {
             let mut errors = registry.err().unwrap_or_default();
             errors.extend(shell_controls.err().unwrap_or_default());
@@ -201,8 +213,16 @@ fn discovered_path(env: &Env) -> Result<Option<PathBuf>, LoadError> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
+    theme: Option<RawTheme>,
     keybindings: Option<BTreeMap<String, Vec<String>>>,
     resource_shell: Option<RawResourceShell>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RawTheme {
+    Mocha,
+    Terminal,
 }
 
 #[derive(Deserialize)]

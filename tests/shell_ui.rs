@@ -264,3 +264,36 @@ fn the_mocha_shell_uses_one_background_and_tints_the_focused_selection() {
             .contains(Modifier::BOLD)
     );
 }
+
+#[test]
+fn terminal_and_monochrome_themes_inherit_the_terminal_background() {
+    use ratatui::style::Color;
+    use tuivir::application::Theme;
+    let mut app = workspace(&[1]);
+    for theme in [Theme::Terminal, Theme::Monochrome] {
+        app.set_theme(theme);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        terminal.draw(|frame| render(app.state(), frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(99, 23)].bg, Color::Reset);
+        if theme == Theme::Monochrome {
+            assert!(
+                buffer
+                    .content
+                    .iter()
+                    .all(|cell| cell.fg == Color::Reset && cell.bg == Color::Reset)
+            );
+            let panes = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24))
+                .panes
+                .unwrap();
+            let row = panes.resource_rows[0][0].1;
+            assert!(
+                buffer[(row.x + 3, row.y)]
+                    .modifier
+                    .contains(Modifier::REVERSED | Modifier::BOLD)
+            );
+        } else {
+            assert_eq!(buffer[(0, 1)].fg, Color::Blue);
+        }
+    }
+}
