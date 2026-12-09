@@ -1717,6 +1717,9 @@ impl App {
         let Some(mut palette) = self.state.command_palette.take() else {
             return;
         };
+        if palette.scope != self.active_scope() {
+            return;
+        }
         if palette.provider_id
             != self
                 .state

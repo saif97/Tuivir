@@ -4659,3 +4659,28 @@ fn palette_closes_when_refresh_changes_the_selected_resource() {
     ));
     assert!(app.state().command_palette.is_none());
 }
+
+#[test]
+fn asynchronous_command_failure_takes_keyboard_ownership_from_the_palette() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx")]),
+    );
+    let restart = command_request(app.invoke(Command::Resource(ResourceCommand::Restart)));
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "quit");
+    app.update(command_completed(
+        restart,
+        Err(WorkspaceError::new("denied")),
+    ));
+    assert!(app.state().command_error.is_some());
+    assert!(app.state().command_palette.is_none());
+    assert_eq!(
+        app.resolve_command(Key::parse("enter").unwrap()),
+        Some(Command::Confirm)
+    );
+    app.invoke(Command::Confirm);
+    assert!(!app.quit_is_ready());
+}
