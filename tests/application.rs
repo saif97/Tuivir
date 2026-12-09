@@ -4576,3 +4576,34 @@ fn palette_renders_search_count_highlights_and_keeps_selection_visible() {
         render_to_text(app.state(), width, height);
     }
 }
+
+#[test]
+fn palette_can_copy_the_existing_details_selection() {
+    let mut app = App::new();
+    let initial = refresh_request(app.update(docker_discovery().into_event()));
+    app.update(refresh_completed(
+        initial,
+        Ok(snapshot(&[("container-a", "api", "nginx:1.27")])),
+    ));
+    let details = first_provider_detail(&mut app);
+    app.update(details_completed(
+        details,
+        Ok(ResourceDetails::from_lines(["hello", "world"])),
+    ));
+
+    app.invoke(Command::BeginDetailsSelection {
+        point: tuivir::application::DetailSelectionPoint::Text { line: 0, column: 1 },
+    });
+    app.invoke(Command::ExtendDetailsSelection {
+        point: tuivir::application::DetailSelectionPoint::Text { line: 1, column: 3 },
+        scroll: 0,
+    });
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "copy");
+    app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+
+    assert_eq!(
+        app.take_pending_details_copy(),
+        Some("ello\nwor".to_owned())
+    );
+}

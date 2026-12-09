@@ -775,6 +775,8 @@ impl App {
         if !matches!(
             command,
             Command::CopyDetails
+                | Command::ToggleCommandPalette
+                | Command::PaletteKey(_)
                 | Command::ClearDetailsSelection
                 | Command::BeginDetailsSelection { .. }
                 | Command::ExtendDetailsSelection { .. }
