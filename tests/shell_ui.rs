@@ -172,7 +172,8 @@ fn the_default_split_leaves_a_gap_that_can_be_dragged_from_either_border() {
 
 #[test]
 fn details_put_identity_and_clickable_tabs_in_the_border_above_metadata() {
-    let app = workspace(&[1]);
+    let mut app = workspace(&[1]);
+    app.invoke(Command::NextDetailView);
     let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 180, 24));
     let panes = layout.panes.as_ref().unwrap();
     let screen = render_to_text(app.state(), 180, 24);
@@ -203,6 +204,31 @@ fn details_put_identity_and_clickable_tabs_in_the_border_above_metadata() {
             Some(Command::ActivateDetailView(index))
         );
     }
+}
+
+#[test]
+fn overview_shows_each_resource_field_once_below_the_border_identity() {
+    let app = workspace(&[1]);
+    let panes = ScreenLayout::measure(app.state(), Rect::new(0, 0, 180, 24))
+        .panes
+        .unwrap();
+    let screen = render_to_text(app.state(), 180, 24);
+    let details = screen
+        .lines()
+        .skip(panes.details.y as usize)
+        .take(panes.details.height as usize)
+        .map(|line| {
+            line.chars()
+                .skip(panes.details.x as usize)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>();
+    let text = details.join("\n");
+    assert_eq!(text.matches("resource-0-0").count(), 1, "{text}");
+    assert_eq!(text.matches("alpine:3.21").count(), 1, "{text}");
+    assert_eq!(text.matches("Up 2 hours").count(), 1, "{text}");
+    assert!(details[1].contains("Image: alpine:3.21"), "{text}");
+    assert!(details[2].contains("Status: Up 2 hours"), "{text}");
 }
 
 #[test]

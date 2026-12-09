@@ -320,7 +320,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
 
     let inner = details.inner(Margin::new(1, 1));
     let selected = view.selected_resource;
-    let meta_height = u16::from(selected.is_some()).min(inner.height);
+    let meta_height = u16::from(selected.is_some() && !view.overview_selected).min(inner.height);
     let detail_meta = Rect::new(inner.x, inner.y, inner.width, meta_height);
     let detail_content = Rect::new(
         inner.x,
