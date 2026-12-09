@@ -4684,3 +4684,24 @@ fn asynchronous_command_failure_takes_keyboard_ownership_from_the_palette() {
     app.invoke(Command::Confirm);
     assert!(!app.quit_is_ready());
 }
+
+#[test]
+fn palette_omits_copy_without_selected_details_text() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx")]),
+    );
+    app.invoke(Command::FocusDetails);
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "details_copy");
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+}

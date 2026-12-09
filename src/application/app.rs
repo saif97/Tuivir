@@ -1783,6 +1783,19 @@ impl App {
         }
         match command {
             Command::ToggleCommandPalette => false,
+            Command::CopyDetails => {
+                if self.state.configuration_selected() {
+                    self.state
+                        .selected_configuration()
+                        .and_then(ConfigurationDraft::selected_value_text)
+                        .is_some()
+                } else {
+                    self.state
+                        .active_workspace()
+                        .and_then(ProviderWorkspaceState::selected_detail_text)
+                        .is_some()
+                }
+            }
             Command::FocusResourcePanel(index) => self
                 .state
                 .active_workspace()
