@@ -3,18 +3,18 @@
 //! Drawing and mouse routing both read this, so a region can never disagree
 //! with the text drawn inside it. Nothing here knows about the mouse.
 
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 
 use crate::application::{AppState, FocusedPane, WorkspacePresentation, WorkspaceView};
 
-use super::render::{pane_block, pane_title, visible_resource_range};
+use super::render::visible_resource_range;
 
 /// Blank columns between the Providers Pane label and the first Provider
 /// Workspace, and between one Provider Workspace and the next.
 pub const PROVIDER_LABEL_GAP: u16 = 2;
 pub const PROVIDER_WORKSPACE_GAP: u16 = 3;
 /// Blank columns between one Detail View Tab label and the next.
-pub const DETAIL_VIEW_GAP: u16 = 2;
+pub const DETAIL_VIEW_GAP: u16 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScreenLayout {
@@ -64,6 +64,10 @@ pub struct WorkspacePanes {
     pub detail_content: Rect,
     /// One region per Detail View Tab label, in the order they are drawn.
     pub detail_views: Vec<Rect>,
+    pub detail_title: Rect,
+    pub detail_state: Rect,
+    pub detail_meta: Rect,
+    pub detail_tabs_collapsed: bool,
     /// The Pane Boundary: both adjacent borders and the one-column gap.
     pub pane_boundary: Rect,
 }
@@ -252,6 +256,10 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
             details,
             detail_content: Rect::default(),
             detail_views: Vec::new(),
+            detail_title: Rect::default(),
+            detail_state: Rect::default(),
+            detail_meta: Rect::default(),
+            detail_tabs_collapsed: false,
             pane_boundary,
         });
     };
@@ -291,43 +299,80 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
         );
     }
 
-    let inner = pane_block(pane_title(None, "Details", false), false).inner(details);
-    let has_detail_tabs = view.selected_resource.is_some();
-    let detail_rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(u16::from(has_detail_tabs)),
-            Constraint::Min(0),
-        ])
-        .split(inner);
-
-    let mut detail_views = Vec::new();
-    let mut tab_x = detail_rows[0].x;
-    if has_detail_tabs {
-        let overview_width = label_width(&detail_view_label("Overview", view.overview_selected));
-        detail_views.push(Rect::new(tab_x, detail_rows[0].y, overview_width, 1));
-        tab_x = tab_x.saturating_add(overview_width + DETAIL_VIEW_GAP);
+    let inner = details.inner(Margin::new(1, 1));
+    let selected = view.selected_resource;
+    let meta_height = u16::from(selected.is_some()).min(inner.height);
+    let detail_meta = Rect::new(inner.x, inner.y, inner.width, meta_height);
+    let detail_content = Rect::new(
+        inner.x,
+        inner.y + meta_height,
+        inner.width,
+        inner.height - meta_height,
+    );
+    let header = Rect::new(
+        inner.x,
+        details.y,
+        inner.width,
+        u16::from(details.height > 0),
+    );
+    let tabs = detail_tabs(&view);
+    let active = tabs.iter().position(|(_, active)| *active).unwrap_or(0);
+    let name = selected.map_or("Details", |resource| resource.name.as_str());
+    let state_width = selected
+        .and_then(|resource| resource.state)
+        .map_or(0, |state| label_width(&state_chip_label(state)));
+    let full_width = tabs
+        .iter()
+        .map(|(title, _)| label_width(&detail_view_label(title, false)))
+        .sum::<u16>()
+        + (tabs.len().saturating_sub(1) as u16) * DETAIL_VIEW_GAP;
+    let detail_tabs_collapsed = full_width
+        .saturating_add(label_width(name))
+        .saturating_add(state_width)
+        .saturating_add(3)
+        > header.width;
+    let mut detail_views = vec![Rect::default(); tabs.len()];
+    let tabs_width = if tabs.is_empty() {
+        0
+    } else if detail_tabs_collapsed {
+        label_width(&collapsed_detail_label(&tabs[active].0, active, tabs.len()))
+    } else {
+        full_width
     }
-    for detail in view.detail_views {
-        let selected = view
-            .selected_detail_view
-            .is_some_and(|selected| selected.id == detail.id);
-        let width = label_width(&detail_view_label(&detail.title, selected));
-        detail_views.push(Rect::new(tab_x, detail_rows[0].y, width, 1));
-        tab_x = tab_x.saturating_add(width + DETAIL_VIEW_GAP);
+    .min(header.width.saturating_sub(1));
+    let mut x = header.right().saturating_sub(tabs_width);
+    if detail_tabs_collapsed && !tabs.is_empty() {
+        detail_views[active] = Rect::new(x, header.y, tabs_width, header.height);
+    } else {
+        for (index, (title, _)) in tabs.iter().enumerate() {
+            let width = label_width(&detail_view_label(title, false));
+            detail_views[index] = Rect::new(x, header.y, width, header.height);
+            x = x.saturating_add(width + DETAIL_VIEW_GAP);
+        }
     }
-    if view.offers_shell {
-        let width = label_width(&detail_view_label("Shell", view.shell_selected));
-        detail_views.push(Rect::new(tab_x, detail_rows[0].y, width, 1));
-    }
+    let available = header
+        .width
+        .saturating_sub(tabs_width + u16::from(tabs_width > 0));
+    let state_width = if available >= state_width.saturating_add(4) {
+        state_width
+    } else {
+        0
+    };
+    let title_width = label_width(&format!(" {name} ")).min(available.saturating_sub(state_width));
+    let detail_title = Rect::new(header.x, header.y, title_width, header.height);
+    let detail_state = Rect::new(detail_title.right(), header.y, state_width, header.height);
 
     Some(WorkspacePanes {
         resources,
         resource_panels,
         resource_rows,
         details,
-        detail_content: detail_rows[1],
+        detail_content,
         detail_views,
+        detail_title,
+        detail_state,
+        detail_meta,
+        detail_tabs_collapsed,
         pane_boundary,
     })
 }
@@ -371,21 +416,34 @@ pub fn active_target_label(state: &AppState) -> Option<String> {
 }
 
 /// Builds one Detail View Tab label exactly as the Details Pane draws it.
-pub fn detail_view_label(title: &str, selected: bool) -> String {
-    if selected {
-        format!("[ {title} ]")
-    } else {
-        title.to_owned()
+pub fn detail_view_label(title: &str, _selected: bool) -> String {
+    format!(" {title} ")
+}
+
+pub(super) fn collapsed_detail_label(title: &str, index: usize, total: usize) -> String {
+    format!(" {title} {}/{} ", index + 1, total)
+}
+
+pub(super) fn detail_tabs(view: &WorkspaceView<'_>) -> Vec<(String, bool)> {
+    if view.selected_resource.is_none() {
+        return Vec::new();
     }
+    let mut tabs = vec![("Overview".into(), view.overview_selected)];
+    tabs.extend(view.detail_views.iter().map(|tab| {
+        (
+            tab.title.clone(),
+            view.selected_detail_view
+                .is_some_and(|selected| selected.id == tab.id),
+        )
+    }));
+    if view.offers_shell {
+        tabs.push(("Shell".into(), view.shell_selected));
+    }
+    tabs
 }
 
 pub fn label_width(label: &str) -> u16 {
-    label.chars().count() as u16
-}
-
-/// The blank columns drawn between labels, as a string of that width.
-pub fn gap(width: u16) -> String {
-    " ".repeat(width as usize)
+    unicode_width::UnicodeWidthStr::width(label).min(u16::MAX as usize) as u16
 }
 
 /// Fit content first, then share spare rows evenly. On short screens, shrink
@@ -424,4 +482,8 @@ fn resource_panel_areas(view: &WorkspaceView<'_>, area: Rect) -> Vec<Rect> {
             panel
         })
         .collect()
+}
+
+pub(super) fn state_chip_label(state: crate::domain::ResourceState) -> String {
+    format!(" {state:?} ").to_lowercase()
 }

@@ -1553,8 +1553,8 @@ fn selecting_the_shell_detail_view_tab_is_inert() {
         app.state().resource_shell_sessions.is_empty(),
         "selecting Shell must not start a session"
     );
-    let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.contains("[ Shell ]"), "rendered screen:\n{screen}");
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Shell 5/5"), "rendered screen:\n{screen}");
 }
 
 #[test]
@@ -2267,7 +2267,16 @@ fn each_resource_state_has_a_coloured_symbol_without_repeating_its_status_text()
 
         let screen = render_to_text(app.state(), 100, 24);
         assert!(screen.contains(symbol), "rendered:\n{screen}");
-        assert!(!screen.contains(status), "rendered:\n{screen}");
+        let layout = ScreenLayout::measure(app.state(), ratatui::layout::Rect::new(0, 0, 100, 24));
+        let row = layout.panes.unwrap().resource_rows[0][0].1.y;
+        let resource_row = screen
+            .lines()
+            .nth(usize::from(row))
+            .unwrap()
+            .split('│')
+            .nth(1)
+            .unwrap();
+        assert!(!resource_row.contains(status), "rendered:\n{screen}");
         assert_eq!(
             foreground_of(app.state(), 100, 24, symbol),
             colour,
@@ -2598,13 +2607,10 @@ fn a_selected_container_starts_on_snapshot_backed_overview() {
         Ok(snapshot(&[("container-a", "api", "nginx:1.27")])),
     ));
 
-    let screen = render_to_text(app.state(), 100, 24);
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Overview 1/5"), "rendered:\n{screen}");
     assert!(
-        screen.contains("[ Overview ]  Logs  Stats  Inspect"),
-        "rendered:\n{screen}"
-    );
-    assert!(
-        screen.find("[ Overview ]") < screen.find("Image: nginx:1.27"),
+        screen.find("Overview") < screen.find("Image: nginx:1.27"),
         "the Overview tab precedes its snapshot-backed content:\n{screen}"
     );
 }
@@ -2700,7 +2706,7 @@ fn focus_accents_a_pane_title_and_edge_without_a_thick_border() {
 
     app.invoke(Command::FocusDetails);
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("╭ enter Details"), "rendered:\n{screen}");
+    assert!(screen.contains("╭ nginx:1.27"), "rendered:\n{screen}");
 
     app.invoke(Command::FocusProviders);
     let screen = render_to_text(app.state(), 80, 30);
@@ -2712,11 +2718,11 @@ fn selected_resource_uses_a_full_row_background_that_dims_without_focus() {
     let mut app = App::new();
     ready_workspace(&mut app, docker_discovery(), docker_multi_panel_snapshot());
 
-    assert_eq!(background_of(app.state(), 80, 30, "api"), Color::Blue);
+    assert_eq!(background_of(app.state(), 80, 30, "● api"), Color::Blue);
 
     app.invoke(Command::FocusDetails);
 
-    assert_eq!(background_of(app.state(), 80, 30, "api"), Color::DarkGray);
+    assert_eq!(background_of(app.state(), 80, 30, "● api"), Color::DarkGray);
 }
 
 #[test]
@@ -2981,7 +2987,7 @@ fn selecting_an_image_routes_details_by_panel_and_resource() {
     let screen = render_to_text(app.state(), 160, 30);
     assert!(screen.contains("Repository: nginx"), "rendered:\n{screen}");
     assert!(screen.contains("Identity: sha256:shared-id"));
-    assert!(screen.contains("[ Overview ]  Inspect"));
+    assert!(screen.contains(" Overview ─ Inspect "));
 }
 
 #[test]
@@ -3062,16 +3068,13 @@ fn moving_through_the_detail_views_loads_only_the_newly_visible_one() {
         ),
         "unexpected requests: {requests:?}"
     );
-    let screen = render_to_text(app.state(), 100, 24);
-    assert!(
-        screen.contains("Overview  [ Logs ]  Stats  Inspect"),
-        "rendered:\n{screen}"
-    );
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Logs 2/5"), "rendered:\n{screen}");
 
     let (_, requests) = handle_key(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
 
     assert!(requests.is_empty(), "unexpected requests: {requests:?}");
-    assert!(render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Overview 1/5"));
 }
 
 /// The views are a ring, so moving past either end lands on the other rather
@@ -3086,12 +3089,10 @@ fn detail_views_wrap_around_at_both_ends() {
     );
 
     app.invoke(Command::PreviousDetailView);
-    assert!(render_to_text(app.state(), 100, 24).contains("Logs  Stats  Inspect  [ Shell ]"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Shell 5/5"));
 
     app.invoke(Command::NextDetailView);
-    assert!(
-        render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect  Shell")
-    );
+    assert!(render_to_text(app.state(), 80, 24).contains("Overview 1/5"));
 }
 
 /// Each Resource remembers its own Detail View Tab, so returning restores the
@@ -3113,14 +3114,14 @@ fn returning_to_a_resource_restores_its_detail_view_tab() {
     app.invoke(Command::SelectNext);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Overview 1/5"),
         "a Resource without a remembered Detail View Tab starts at Overview"
     );
 
     app.invoke(Command::SelectPrevious);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Overview  Logs  [ Stats ]  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Stats 3/5"),
         "returning to api restores Stats"
     );
 }
@@ -3147,7 +3148,7 @@ fn returning_to_a_resource_restores_its_shell_detail_view_tab() {
     app.invoke(Command::SelectPrevious);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Logs  Stats  Inspect  [ Shell ]"),
+        render_to_text(app.state(), 80, 24).contains("Shell 5/5"),
         "returning to api should restore its Shell Detail View Tab"
     );
 }
@@ -3681,14 +3682,14 @@ fn configured_detail_view_keys_change_dispatch_and_help_together() {
 
     app.invoke(Command::FocusDetails);
     handle_key(&mut app, KeyEvent::new(KeyCode::F(12), KeyModifiers::NONE));
-    assert!(render_to_text(app.state(), 100, 24).contains("Overview  [ Logs ]  Stats  Inspect"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Logs 2/5"));
 
     handle_key(
         &mut app,
         KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
     );
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Overview  [ Logs ]  Stats  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Logs 2/5"),
         "the replaced default no longer moves the view"
     );
 
@@ -3720,9 +3721,9 @@ fn a_selected_instance_offers_incus_views_rather_than_docker_equivalents() {
         Ok(incus_snapshot(&[("instance-a", "gateway", "Running")])),
     ));
 
-    let screen = render_to_text(app.state(), 100, 24);
+    let screen = render_to_text(app.state(), 180, 24);
     assert!(
-        screen.contains("[ Overview ]  Info  Config  Console Log"),
+        screen.contains(" Overview ─ Info ─ Config ─ Console Log "),
         "rendered:\n{screen}"
     );
     for docker_view in ["Logs", "Stats", "Inspect"] {

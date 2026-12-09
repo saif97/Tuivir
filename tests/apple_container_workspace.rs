@@ -791,7 +791,13 @@ async fn refresh_recovers_after_external_service_start_without_restarting_tuivir
         screen.contains("XPC connection error: service stopped"),
         "{screen}"
     );
-    assert!(screen.contains("container system start"), "{screen}");
+    let wrapped_error = screen
+        .lines()
+        .filter_map(|line| line.split('│').nth(1))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(wrapped_error.contains("container system start"), "{screen}");
     runtime.dispatch(
         common::refresh_request(app.invoke(Command::Refresh)),
         events,

@@ -2,7 +2,7 @@ use ratatui::{
     Frame, Terminal,
     backend::TestBackend,
     buffer::Cell,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, List, ListItem, Paragraph},
@@ -34,8 +34,9 @@ pub struct ResourceShellCell {
 }
 
 use super::screen_layout::{
-    DETAIL_VIEW_GAP, ScreenLayout, active_target_label, command_error_area, confirmation_area,
-    detail_view_label, gap, help_overlay_area, provider_selector_label, provider_workspace_label,
+    ScreenLayout, WorkspacePanes, active_target_label, collapsed_detail_label, command_error_area,
+    confirmation_area, detail_tabs, detail_view_label, help_overlay_area, provider_selector_label,
+    provider_workspace_label,
 };
 
 /// The default presentation palette names colours by their purpose so render
@@ -157,7 +158,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             state.focused_pane == FocusedPane::Details,
             state.hints.focus_details.as_deref(),
             frame,
-            columns[1],
+            panes,
             layout.configuration.as_ref(),
         );
     }
@@ -694,54 +695,82 @@ fn render_details_panel(
     focused: bool,
     details_hint: Option<&str>,
     frame: &mut Frame<'_>,
-    area: Rect,
+    panes: &WorkspacePanes,
     configuration: Option<&super::configuration_text::ConfigurationTextLayout>,
 ) {
-    let summary = view
-        .and_then(|view| view.selected_resource)
-        .map(|resource| {
-            let mut lines = vec![Line::styled(
-                resource.name.as_str(),
-                Style::default().add_modifier(Modifier::BOLD),
-            )];
-            lines.extend(resource.fields.iter().map(|(label, value)| {
-                Line::from(vec![
-                    Span::raw(*label),
-                    Span::raw(": "),
-                    Span::raw(value.as_str()),
-                ])
-            }));
-            lines
-        })
-        .unwrap_or_else(|| {
-            if view.is_some() {
-                vec![Line::from("Select a resource")]
-            } else {
-                vec![Line::from("No details available")]
-            }
-        });
-
-    let block = pane_block(pane_title(details_hint, "Details", focused), focused);
-    let inner = block.inner(area);
+    let area = panes.details;
+    let selected = view.and_then(|view| view.selected_resource);
+    let block = pane_block(
+        if selected.is_some() {
+            String::new()
+        } else {
+            pane_title(details_hint, "Details", focused)
+        },
+        focused,
+    );
     frame.render_widget(block, area);
-
-    let views = view.map_or(&[][..], |view| view.detail_views);
-    let has_detail_tabs = view.is_some_and(|view| view.selected_resource.is_some());
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(u16::from(has_detail_tabs)),
-            Constraint::Min(0),
-        ])
-        .split(inner);
-
-    if !has_detail_tabs {
+    if let Some(resource) = selected {
         frame.render_widget(
-            Paragraph::new(summary).wrap(ratatui::widgets::Wrap { trim: true }),
-            rows[1],
+            Paragraph::new(format!(" {} ", resource.name)).style(panel_title_style(focused)),
+            panes.detail_title,
+        );
+        if let Some(state) = resource.state {
+            frame.render_widget(
+                Paragraph::new(super::screen_layout::state_chip_label(state)).style(
+                    resource_state_style(state).bg(theme_colour(ThemeRole::InactiveSelection)),
+                ),
+                panes.detail_state,
+            );
+        }
+        let mut values = resource
+            .fields
+            .iter()
+            .map(|(_, value)| value.as_str())
+            .filter(|value| !value.is_empty())
+            .collect::<Vec<_>>();
+        for value in [
+            resource.secondary_text.as_deref(),
+            resource.status.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !value.is_empty() && !values.contains(&value) {
+                values.push(value);
+            }
+        }
+        frame.render_widget(
+            Paragraph::new(values.join(" · ")).style(themed_style(ThemeRole::Muted)),
+            panes.detail_meta,
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new(if view.is_some() {
+                "Select a resource"
+            } else {
+                "No details available"
+            }),
+            area.inner(ratatui::layout::Margin::new(1, 1)),
         );
         return;
     }
+    if let Some(view) = view {
+        let tabs = detail_tabs(view);
+        for (index, ((title, selected), area)) in tabs.iter().zip(&panes.detail_views).enumerate() {
+            let label = if panes.detail_tabs_collapsed {
+                collapsed_detail_label(title, index, tabs.len())
+            } else {
+                detail_view_label(title, *selected)
+            };
+            let style = if *selected {
+                themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+            } else {
+                themed_style(ThemeRole::Muted)
+            };
+            frame.render_widget(Paragraph::new(label).style(style), *area);
+        }
+    }
+    let content = panes.detail_content;
     let running = view.and_then(|view| {
         let target = ResourceTarget::new(
             view.focused_resource_panel?.clone(),
@@ -759,32 +788,15 @@ fn render_details_panel(
             ))
             .alignment(Alignment::Center)
             .style(themed_style(ThemeRole::Warning).add_modifier(Modifier::BOLD)),
-            rows[1],
+            content,
         );
     } else if state.configuration_selected() {
-        render_configuration(state, focused, frame, rows[1], configuration);
+        render_configuration(state, focused, frame, content, configuration);
     } else if view.is_some_and(|view| view.shell_selected) {
-        render_resource_shell_state(resource_shell_session, frame, rows[1]);
+        render_resource_shell_state(resource_shell_session, frame, content);
     } else if let Some(details) = view.and_then(|view| view.details) {
-        render_detail_content(provider_name, details, frame, rows[1]);
+        render_detail_content(provider_name, details, frame, content);
     }
-    let overview_selected = view.is_some_and(|view| view.overview_selected);
-    let mut spans = vec![detail_view_tab("Overview", overview_selected)];
-    for detail_view in views {
-        spans.push(Span::raw(gap(DETAIL_VIEW_GAP)));
-        let selected = view
-            .and_then(|workspace| workspace.selected_detail_view)
-            .is_some_and(|selected| selected.id == detail_view.id);
-        spans.push(detail_view_tab(&detail_view.title, selected));
-    }
-    if view.is_some_and(|view| view.offers_shell) {
-        spans.push(Span::raw(gap(DETAIL_VIEW_GAP)));
-        spans.push(detail_view_tab(
-            "Shell",
-            view.is_some_and(|view| view.shell_selected),
-        ));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), rows[0]);
 }
 
 fn render_configuration(
@@ -1067,18 +1079,6 @@ pub fn render_resource_shell_screen(
         })
         .collect::<Vec<_>>();
     frame.render_widget(Paragraph::new(lines), area);
-}
-
-fn detail_view_tab(title: &str, selected: bool) -> Span<'static> {
-    let label = detail_view_label(title, selected);
-    if selected {
-        Span::styled(
-            label,
-            themed_style(ThemeRole::Primary).add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled(label, themed_style(ThemeRole::Muted))
-    }
 }
 
 /// Draws the loaded detail view, or what is happening to it.

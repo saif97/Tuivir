@@ -169,3 +169,71 @@ fn the_default_split_leaves_a_gap_that_can_be_dragged_from_either_border() {
         );
     }
 }
+
+#[test]
+fn details_put_identity_and_clickable_tabs_in_the_border_above_metadata() {
+    let app = workspace(&[1]);
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 180, 24));
+    let panes = layout.panes.as_ref().unwrap();
+    let screen = render_to_text(app.state(), 180, 24);
+    let border = screen.lines().nth(panes.details.y as usize).unwrap();
+    assert!(border.contains("resource-0-0"), "{border}");
+    assert!(border.contains("running"), "{border}");
+    assert!(border.contains("Overview"), "{border}");
+    assert!(
+        screen
+            .lines()
+            .nth((panes.details.y + 1) as usize)
+            .unwrap()
+            .contains("alpine:3.21 · Up 2 hours"),
+        "{screen}"
+    );
+    for (index, area) in panes.detail_views.iter().enumerate() {
+        assert_eq!(area.y, panes.details.y);
+        assert_eq!(
+            tuivir::presentation::resolve_mouse(
+                &layout,
+                tuivir::presentation::MouseInput {
+                    action: tuivir::presentation::MouseAction::Press,
+                    column: area.x,
+                    row: area.y,
+                },
+                None
+            ),
+            Some(Command::ActivateDetailView(index))
+        );
+    }
+}
+
+#[test]
+fn narrow_details_show_only_the_active_tab_with_its_original_click_index() {
+    let mut app = workspace(&[1]);
+    app.invoke(Command::NextDetailView);
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 70, 24));
+    let panes = layout.panes.as_ref().unwrap();
+    let screen = render_to_text(app.state(), 70, 24);
+    let border = screen.lines().nth(panes.details.y as usize).unwrap();
+    assert!(border.contains("Logs 2/3"), "{border}");
+    assert!(!border.contains("Overview"), "{border}");
+    let visible = panes
+        .detail_views
+        .iter()
+        .enumerate()
+        .filter(|(_, area)| area.width > 0)
+        .collect::<Vec<_>>();
+    assert_eq!(visible.len(), 1);
+    let (index, tab) = visible[0];
+    assert_eq!(index, 1);
+    assert_eq!(
+        tuivir::presentation::resolve_mouse(
+            &layout,
+            tuivir::presentation::MouseInput {
+                action: tuivir::presentation::MouseAction::Press,
+                column: tab.x,
+                row: tab.y,
+            },
+            None
+        ),
+        Some(Command::ActivateDetailView(1))
+    );
+}
