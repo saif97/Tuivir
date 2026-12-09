@@ -4505,3 +4505,51 @@ fn palette_runs_unbound_commands_through_existing_confirmation() {
     assert!(app.state().command_palette.is_none());
     assert!(app.state().confirmation.is_some());
 }
+
+#[test]
+fn palette_remembers_five_distinct_available_commands_for_this_run() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    for query in [
+        "refresh",
+        "widen details",
+        "widen resource",
+        "select five ahead",
+        "select five back",
+        "refresh",
+    ] {
+        app.invoke(Command::ToggleCommandPalette);
+        palette_type(&mut app, query);
+        app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+    }
+    app.invoke(Command::ToggleCommandPalette);
+    let palette = app.state().command_palette.as_ref().unwrap();
+    let recent = palette
+        .entries
+        .iter()
+        .filter(|entry| entry.recent)
+        .collect::<Vec<_>>();
+    assert_eq!(recent.len(), 5);
+    assert_eq!(palette.entries[0].command, Command::Refresh);
+    app.invoke(Command::Cancel);
+    app.invoke(Command::FocusDetails);
+    app.invoke(Command::ToggleCommandPalette);
+    assert!(
+        !app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|entry| entry.recent
+                && matches!(
+                    entry.command,
+                    Command::SelectNextFast | Command::SelectPreviousFast
+                ))
+    );
+    assert!(App::new().state().command_palette.is_none());
+}

@@ -384,6 +384,7 @@ pub struct App {
     next_resource_shell_session_id: u64,
     pending_resource_shell_effects: Vec<ResourceShellEffect>,
     quit_is_ready: bool,
+    recent_commands: Vec<Command>,
 }
 
 impl Default for App {
@@ -426,6 +427,7 @@ impl App {
             next_resource_shell_session_id: 1,
             pending_resource_shell_effects: Vec::new(),
             quit_is_ready: false,
+            recent_commands: Vec::new(),
         }
     }
 
@@ -889,6 +891,9 @@ impl App {
                         .map(|entry| entry.command);
                     if let Some(command) = selected {
                         self.state.command_palette = None;
+                        self.recent_commands.retain(|recent| *recent != command);
+                        self.recent_commands.insert(0, command);
+                        self.recent_commands.truncate(5);
                         return self.dispatch(command);
                     }
                     return Vec::new();
@@ -1701,6 +1706,7 @@ impl App {
             .filter(|entry| self.palette_command_available(entry.command))
             .map(|entry| PaletteEntry {
                 id: entry.id,
+                recent: false,
                 command: entry.command,
                 key: entry
                     .keys
@@ -1713,6 +1719,17 @@ impl App {
             })
             .collect();
         palette.search(entries);
+        if palette.query.is_empty() {
+            for entry in &mut palette.entries {
+                entry.recent = self.recent_commands.contains(&entry.command);
+            }
+            palette.entries.sort_by_key(|entry| {
+                self.recent_commands
+                    .iter()
+                    .position(|command| *command == entry.command)
+                    .unwrap_or(usize::MAX)
+            });
+        }
         self.state.command_palette = Some(palette);
     }
 

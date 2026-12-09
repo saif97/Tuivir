@@ -3,6 +3,7 @@ use super::{Command, CommandScope};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaletteEntry {
     pub id: &'static str,
+    pub recent: bool,
     pub command: Command,
     pub key: String,
     pub description: String,
