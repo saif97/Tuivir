@@ -8,14 +8,14 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PaneBoundary {
     resources_percent: u16,
-    /// Which of the boundary's two columns the pointer took hold of, while it
+    /// Which of the boundary's columns the pointer took hold of, while it
     /// is held. `None` means the pointer is not dragging it.
     grab: Option<u16>,
 }
 
 impl Default for PaneBoundary {
     fn default() -> Self {
-        Self::new(48)
+        Self::new(36)
     }
 }
 
@@ -48,7 +48,7 @@ impl PaneBoundary {
         (MINIMUM_PERCENT..=MAXIMUM_PERCENT).contains(&resources_percent)
     }
 
-    /// Which of the boundary's two columns the pointer is holding.
+    /// Which of the boundary's columns the pointer is holding.
     pub fn grab(self) -> Option<u16> {
         self.grab
     }

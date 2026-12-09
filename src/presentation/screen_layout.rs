@@ -64,8 +64,7 @@ pub struct WorkspacePanes {
     pub detail_content: Rect,
     /// One region per Detail View Tab label, in the order they are drawn.
     pub detail_views: Vec<Rect>,
-    /// The Pane Boundary the user drags: the two border columns that touch,
-    /// the right of the Resource Panels and the left of the Details Pane.
+    /// The Pane Boundary: both adjacent borders and the one-column gap.
     pub pane_boundary: Rect,
 }
 
@@ -233,12 +232,13 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
     let columns = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(resources_width), Constraint::Min(0)])
+        .spacing(1)
         .split(workspace);
     let (resources, details) = (columns[0], columns[1]);
     let pane_boundary = Rect::new(
         resources.right().saturating_sub(1),
         resources.y,
-        2.min(resources.width),
+        3.min(workspace.width),
         resources.height,
     );
 

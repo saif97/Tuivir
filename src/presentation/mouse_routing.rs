@@ -132,8 +132,8 @@ fn press(layout: &ScreenLayout, input: MouseInput) -> Option<Command> {
     }
 
     let panes = layout.panes.as_ref()?;
-    // Before the Panes: the boundary's own columns are the last column of the
-    // Resource Panels and the first of the Details Pane, so a boundary tested
+    // Before the Panes: the boundary covers the Resource Panels' right border,
+    // the gap, and the Details Pane's left border, so a boundary tested
     // afterwards would never be reached.
     if panes.pane_boundary.contains(point) {
         return Some(Command::GrabPaneBoundary(point.x - panes.pane_boundary.x));

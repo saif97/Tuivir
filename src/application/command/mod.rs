@@ -117,7 +117,7 @@ pub enum Command {
     /// so they are invoked by the mouse rather than bound to a Keybinding.
     /// They are not registered, and so never appear in help or configuration.
     ActivateProviderWorkspace(usize),
-    /// Takes hold of the Pane Boundary, carrying which of its two columns the
+    /// Takes hold of the Pane Boundary, carrying which of its columns the
     /// user pressed.
     ///
     /// That column is kept so the boundary stays where it is when it is

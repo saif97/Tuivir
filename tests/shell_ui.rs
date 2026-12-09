@@ -138,5 +138,34 @@ fn short_terminals_shrink_panels_from_the_bottom_then_ask_for_more_space() {
     assert!(screen.contains("Terminal too small"), "{screen}");
     assert!(screen.contains("7×11"), "{screen}");
     assert!(layout.panes.is_none(), "hidden rows must not accept clicks");
-    assert_eq!(app.state().pane_boundary.resources_percent(), 48);
+    assert_eq!(app.state().pane_boundary.resources_percent(), 36);
+}
+
+#[test]
+fn the_default_split_leaves_a_gap_that_can_be_dragged_from_either_border() {
+    let app = workspace(&[1]);
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24));
+    let panes = layout.panes.as_ref().unwrap();
+    assert_eq!(panes.resources.width, 36);
+    assert_eq!(panes.details.x, 37);
+    assert_eq!(panes.pane_boundary, Rect::new(35, 1, 3, 22));
+    for offset in 0..3 {
+        let input = tuivir::presentation::MouseInput {
+            action: tuivir::presentation::MouseAction::Press,
+            column: 35 + offset,
+            row: 3,
+        };
+        assert_eq!(
+            tuivir::presentation::resolve_mouse(&layout, input, None),
+            Some(Command::GrabPaneBoundary(offset))
+        );
+        let drag = tuivir::presentation::MouseInput {
+            action: tuivir::presentation::MouseAction::Drag,
+            ..input
+        };
+        assert_eq!(
+            tuivir::presentation::resolve_mouse(&layout, drag, Some(offset)),
+            Some(Command::SetPaneBoundary(36))
+        );
+    }
 }

@@ -4322,7 +4322,7 @@ fn resizing_the_panes_disturbs_nothing_inside_them() {
 
     assert_ne!(
         app.state().pane_boundary.resources_percent(),
-        48,
+        36,
         "the Panes really did change size"
     );
     assert_eq!(
@@ -4353,7 +4353,7 @@ fn the_pane_boundary_survives_provider_workspace_navigation() {
         app.invoke(Command::MovePaneBoundaryLeft);
     }
     let chosen = app.state().pane_boundary.resources_percent();
-    assert_eq!(chosen, 33, "three steps left from the starting share");
+    assert_eq!(chosen, 25, "three steps left reach the minimum share");
 
     app.invoke(Command::NextWorkspace);
 
