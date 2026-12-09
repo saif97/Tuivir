@@ -205,8 +205,8 @@ pub fn overlay_area(state: &AppState, area: Rect) -> Option<Rect> {
 pub fn command_palette_area(state: &AppState, area: Rect) -> Option<Rect> {
     let help = state.command_palette.as_ref()?;
     Some(centered_rect(
-        42,
-        (help.entries.len() as u16 + 2).max(4),
+        76,
+        (help.entries.len().min(20) as u16 + 5).max(7),
         area,
     ))
 }

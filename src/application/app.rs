@@ -682,6 +682,10 @@ impl App {
     }
 
     fn update_command_bar(&mut self) {
+        if self.state.command_palette.is_some() {
+            self.state.command_bar.clear();
+            return;
+        }
         let scope = self.active_scope();
         let resource = self
             .state
