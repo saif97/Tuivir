@@ -4607,3 +4607,37 @@ fn palette_can_copy_the_existing_details_selection() {
         Some("ello\nwor".to_owned())
     );
 }
+
+#[test]
+fn palette_hides_commands_that_become_unavailable_while_searching() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "resource_stop");
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().entries[0].id,
+        "resource_stop"
+    );
+    let refresh = refresh_request(app.update(AppEvent::RefreshTimerElapsed));
+    app.update(refresh_completed(
+        refresh,
+        Ok(stopped_snapshot(&[("container-a", "api", "nginx:1.27")])),
+    ));
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    assert!(
+        app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap())
+            .is_empty()
+    );
+    assert!(app.state().command_palette.is_some());
+}
