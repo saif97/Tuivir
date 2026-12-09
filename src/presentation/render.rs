@@ -136,6 +136,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
         &state.running_commands,
         frame,
         columns[0],
+        &panes.resource_panels,
     );
     render_details_panel(
         provider.name(),
@@ -417,6 +418,7 @@ fn render_workspace_panel(
     running_commands: &[crate::application::RunningResourceCommand],
     frame: &mut Frame<'_>,
     area: Rect,
+    panel_areas: &[Rect],
 ) {
     match presentation {
         WorkspacePresentation::Loading { .. } => frame.render_widget(
@@ -464,17 +466,6 @@ fn render_workspace_panel(
                 );
                 return;
             }
-            // Panels share the height in proportion to how much they have to
-            // show, so a provider's one busy panel is not squeezed to make room
-            // for an empty one. Every panel keeps its border and a first row,
-            // so none can be crowded out entirely.
-            let panel_areas = Layout::default()
-                .direction(Direction::Vertical)
-                .constraints(
-                    view.panels()
-                        .map(|panel| Constraint::Fill(panel.panel.resources.len().max(1) as u16)),
-                )
-                .split(area);
             for (index, (panel, area)) in view.panels().zip(panel_areas.iter().copied()).enumerate()
             {
                 let focused =

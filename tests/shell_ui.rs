@@ -88,3 +88,33 @@ fn resource_panels_have_rounded_frames_with_selection_counts_in_the_border() {
     let screen = render_to_text(state, 100, 24);
     assert!(screen.contains("resource-0-1"));
 }
+
+#[test]
+fn resource_panels_share_spare_rows_evenly_after_fitting_their_content() {
+    let app = workspace(&[7, 2, 0]);
+    let panes = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24))
+        .panes
+        .unwrap();
+    assert_eq!(
+        panes
+            .resource_panels
+            .iter()
+            .map(|area| area.height)
+            .collect::<Vec<_>>(),
+        [11, 6, 5]
+    );
+    assert_eq!(
+        panes.resource_panels.last().unwrap().bottom(),
+        panes.resources.bottom()
+    );
+    for (panel, rows) in panes.resource_rows.iter().enumerate() {
+        for (resource, area) in rows {
+            let screen = render_to_text(app.state(), 100, 24);
+            let line = screen.lines().nth(area.y as usize).unwrap();
+            assert!(
+                line.contains(&format!("resource-{panel}-{resource}")),
+                "{line}"
+            );
+        }
+    }
+}

@@ -5,7 +5,7 @@
 
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 
-use crate::application::{AppState, FocusedPane, WorkspacePresentation};
+use crate::application::{AppState, FocusedPane, WorkspacePresentation, WorkspaceView};
 
 use super::render::{pane_block, pane_title, visible_resource_range};
 
@@ -238,13 +238,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
         });
     };
 
-    let panel_areas = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints(
-            view.panels()
-                .map(|panel| Constraint::Fill(panel.panel.resources.len().max(1) as u16)),
-        )
-        .split(resources);
+    let panel_areas = resource_panel_areas(&view, resources);
 
     let mut resource_panels = Vec::new();
     let mut resource_rows = Vec::new();
@@ -374,4 +368,42 @@ pub fn label_width(label: &str) -> u16 {
 /// The blank columns drawn between labels, as a string of that width.
 pub fn gap(width: u16) -> String {
     " ".repeat(width as usize)
+}
+
+/// Fit content first, then share spare rows evenly. On short screens, shrink
+/// from the bottom while preserving each frame and its first content row.
+fn resource_panel_areas(view: &WorkspaceView<'_>, area: Rect) -> Vec<Rect> {
+    let mut heights = view
+        .panels()
+        .map(|panel| panel.panel.resources.len().max(1) + 2)
+        .collect::<Vec<_>>();
+    if heights.is_empty() {
+        return Vec::new();
+    }
+    let needed: usize = heights.iter().sum();
+    let available = usize::from(area.height);
+    if needed <= available {
+        let spare = available - needed;
+        let count = heights.len();
+        for (index, height) in heights.iter_mut().enumerate() {
+            *height += spare / count + usize::from(index < spare % count);
+        }
+    } else {
+        let mut shortage = needed - available;
+        for height in heights.iter_mut().rev() {
+            let cut = shortage.min(height.saturating_sub(3));
+            *height -= cut;
+            shortage -= cut;
+        }
+    }
+    let mut y = area.y;
+    heights
+        .into_iter()
+        .map(|height| {
+            let height = height.min(usize::from(area.bottom().saturating_sub(y))) as u16;
+            let panel = Rect::new(area.x, y, area.width, height);
+            y += height;
+            panel
+        })
+        .collect()
 }
