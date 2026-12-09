@@ -261,6 +261,7 @@ impl AppState {
 /// First effective bindings projected for inline display.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyHints {
+    pub help: Option<String>,
     pub confirm: Option<String>,
     pub cancel: Option<String>,
     pub copy_details: Option<String>,
@@ -288,6 +289,9 @@ impl KeyHints {
                 })
         };
         Self {
+            help: registry
+                .first_key(Command::ToggleHelp)
+                .map(|key| key.to_string()),
             confirm: confirmation_keys(Command::Confirm),
             cancel: confirmation_keys(Command::Cancel),
             copy_details: registry

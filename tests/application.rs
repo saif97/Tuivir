@@ -989,11 +989,8 @@ fn a_running_resource_command_marks_its_resource_without_replacing_the_command_b
         screen.contains("Running restart for api…"),
         "rendered screen:\n{screen}"
     );
-    assert!(screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(
-        screen.contains("?  all commands"),
-        "rendered screen:\n{screen}"
-    );
+    assert!(screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("? help"), "rendered screen:\n{screen}");
 }
 
 #[test]
@@ -1187,7 +1184,7 @@ fn switching_providers_invalidates_a_refresh_but_not_a_running_resource_command(
         current_screen,
         "a stale refresh snapshot does not disturb the Active Workspace"
     );
-    assert!(current_screen.contains("?  all commands"));
+    assert!(current_screen.contains("? help"));
 
     app.invoke(Command::PreviousWorkspace);
     let docker_screen = render_to_text(app.state(), 160, 24);
@@ -1222,11 +1219,11 @@ fn help_and_command_bar_show_available_commands_for_the_focused_resource() {
     );
 
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
-    assert!(screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(screen.contains("d  Delete"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("p resume"), "rendered screen:\n{screen}");
+    assert!(screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("d delete"), "rendered screen:\n{screen}");
 
     let (_, requests) = handle_key(
         &mut app,
@@ -1255,10 +1252,10 @@ fn help_offers_resume_only_while_the_resource_is_suspended() {
         Ok(paused_snapshot(&[("container-a", "api", "nginx:1.27")])),
     ));
     let screen = render_to_text(paused.state(), 100, 24);
-    assert!(screen.contains("p  Resume"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("r  Restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("p resume"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("r restart"), "rendered screen:\n{screen}");
     handle_key(
         &mut paused,
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
@@ -1306,11 +1303,11 @@ fn help_offers_a_shell_only_while_the_resource_can_host_one() {
     );
 
     let screen = render_to_text(stopped.state(), 100, 24);
-    assert!(screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(screen.contains("d  Delete"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
+    assert!(screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(screen.contains("d delete"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("p resume"), "rendered screen:\n{screen}");
 
     handle_key(
         &mut stopped,

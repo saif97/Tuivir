@@ -131,7 +131,7 @@ async fn configuration_tab_displays_current_docker_limits_with_units() {
     let screen = render_to_text(app.state(), 140, 32);
     assert!(screen.contains("CPU limit (CPUs): 1.5"), "{screen}");
     assert!(screen.contains("Memory limit (GiB): 0.5"), "{screen}");
-    assert!(screen.contains("Review"), "{screen}");
+    assert!(screen.contains("review"), "{screen}");
 }
 
 fn press(app: &mut App, spelling: &str) -> Vec<ProviderRequest> {
@@ -1552,9 +1552,9 @@ async fn configuration_form_distinguishes_unsaved_values_and_shows_compact_contr
     assert!(screen.contains("1 unsaved change"), "{screen}");
     let controls = screen
         .lines()
-        .find(|line| line.contains("ctrl+a") && line.contains("Review"));
+        .find(|line| line.contains("ctrl+a") && line.contains("review"));
     assert!(
-        controls.is_some_and(|line| line.contains("enter") && line.contains("Edit")),
+        controls.is_some_and(|line| line.contains("enter") && line.contains("edit")),
         "{screen}"
     );
     assert!(!screen.contains("Apply Configuration Draft"), "{screen}");
@@ -1565,7 +1565,7 @@ async fn configuration_form_distinguishes_unsaved_values_and_shows_compact_contr
     assert!(screen.contains("4▏"), "{screen}");
     assert!(
         screen.lines().any(|line| line.contains("enter")
-            && line.contains("Keep draft")
+            && line.contains("keep draft")
             && line.contains("ctrl+u")),
         "{screen}"
     );

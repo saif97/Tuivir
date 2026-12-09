@@ -311,3 +311,18 @@ fn provider_navigation_uses_padded_chips_and_drops_version_before_target() {
     assert!(bar.ends_with("Target: local"), "{bar}");
     assert!(!bar.contains("1.2.3"), "{bar}");
 }
+
+#[test]
+fn the_footer_uses_plain_keys_lowercase_descriptions_and_the_configured_help_key() {
+    let mut app = App::with_registry(
+        tuivir::application::CommandRegistry::effective(&[("app_help".into(), vec!["f1".into()])])
+            .unwrap(),
+    );
+    app.invoke(Command::Refresh);
+    let screen = render_to_text(app.state(), 100, 24);
+    let footer = screen.lines().last().unwrap();
+    assert!(footer.contains("q quit"), "{footer}");
+    assert!(footer.ends_with("f1 help"), "{footer}");
+    assert!(!footer.contains(": command"), "{footer}");
+    assert!(!footer.contains("?"), "{footer}");
+}

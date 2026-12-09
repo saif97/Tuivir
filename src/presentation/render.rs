@@ -337,19 +337,48 @@ fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         );
         return;
     }
-    let mut spans = state
+    let help_width = state
+        .hints
+        .help
+        .as_ref()
+        .map_or(0, |key| {
+            super::screen_layout::label_width(key).saturating_add(5)
+        })
+        .min(area.width);
+    let hints_area = Rect::new(
+        area.x,
+        area.y,
+        area.width
+            .saturating_sub(help_width + u16::from(help_width > 0) * 2),
+        area.height,
+    );
+    let spans = state
         .command_bar
         .iter()
         .flat_map(|hint| {
             [
-                Span::styled(format!(" {} ", hint.key), theme.chip(ThemeRole::Primary)),
-                Span::raw(format!(" {}  ", hint.description)),
+                Span::styled(hint.key.clone(), theme.style(ThemeRole::Primary)),
+                Span::raw(format!(" {}  ", hint.description.to_lowercase())),
             ]
         })
         .collect::<Vec<_>>();
-    spans.push(Span::styled(" ? ", theme.chip(ThemeRole::Primary)));
-    spans.push(Span::raw(" all commands"));
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    frame.render_widget(Paragraph::new(Line::from(spans)), hints_area);
+    if let Some(key) = &state.hints.help {
+        let help_area = Rect::new(
+            area.right().saturating_sub(help_width),
+            area.y,
+            help_width,
+            area.height,
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(key.as_str(), theme.style(ThemeRole::Primary)),
+                Span::raw(" help"),
+            ]))
+            .alignment(Alignment::Right),
+            help_area,
+        );
+    }
 }
 
 fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
@@ -399,7 +428,6 @@ fn render_workspace_panel(
     let theme = state.theme;
     let resource_focus = state.focused_pane == FocusedPane::Resources;
     let resource_hints = &state.hints.focus_resource_panels;
-    let running_commands = &state.running_commands;
     match presentation {
         WorkspacePresentation::Loading { .. } => frame.render_widget(
             Paragraph::new("Refreshing…").block(pane_block(
@@ -454,11 +482,10 @@ fn render_workspace_panel(
                 let focused =
                     resource_focus && view.focused_resource_panel == Some(&panel.panel.id);
                 render_resource_panel(
-                    theme,
+                    state,
                     &panel,
                     resource_hints.get(index).and_then(Option::as_deref),
                     view.id,
-                    running_commands,
                     focused,
                     frame,
                     area,
@@ -469,15 +496,16 @@ fn render_workspace_panel(
 }
 
 fn render_resource_panel(
-    theme: Theme,
+    state: &AppState,
     view: &ResourcePanelView<'_>,
     resources_hint: Option<&str>,
     provider_id: &crate::domain::ProviderId,
-    running_commands: &[crate::application::RunningResourceCommand],
     focused: bool,
     frame: &mut Frame<'_>,
     area: Rect,
 ) {
+    let theme = state.theme;
+    let running_commands = &state.running_commands;
     let panel = view.panel;
     let viewport_height = area.height.saturating_sub(2) as usize;
     let visible =
