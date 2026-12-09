@@ -989,11 +989,8 @@ fn a_running_resource_command_marks_its_resource_without_replacing_the_command_b
         screen.contains("Running restart for api…"),
         "rendered screen:\n{screen}"
     );
-    assert!(screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(
-        screen.contains("?  all commands"),
-        "rendered screen:\n{screen}"
-    );
+    assert!(screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("? help"), "rendered screen:\n{screen}");
 }
 
 #[test]
@@ -1187,7 +1184,7 @@ fn switching_providers_invalidates_a_refresh_but_not_a_running_resource_command(
         current_screen,
         "a stale refresh snapshot does not disturb the Active Workspace"
     );
-    assert!(current_screen.contains("?  all commands"));
+    assert!(current_screen.contains("? help"));
 
     app.invoke(Command::PreviousWorkspace);
     let docker_screen = render_to_text(app.state(), 160, 24);
@@ -1222,11 +1219,11 @@ fn help_and_command_bar_show_available_commands_for_the_focused_resource() {
     );
 
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
-    assert!(screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(screen.contains("d  Delete"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("p resume"), "rendered screen:\n{screen}");
+    assert!(screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("d delete"), "rendered screen:\n{screen}");
 
     let (_, requests) = handle_key(
         &mut app,
@@ -1255,10 +1252,10 @@ fn help_offers_resume_only_while_the_resource_is_suspended() {
         Ok(paused_snapshot(&[("container-a", "api", "nginx:1.27")])),
     ));
     let screen = render_to_text(paused.state(), 100, 24);
-    assert!(screen.contains("p  Resume"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("r  Restart"), "rendered screen:\n{screen}");
+    assert!(screen.contains("p resume"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("r restart"), "rendered screen:\n{screen}");
     handle_key(
         &mut paused,
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
@@ -1306,11 +1303,11 @@ fn help_offers_a_shell_only_while_the_resource_can_host_one() {
     );
 
     let screen = render_to_text(stopped.state(), 100, 24);
-    assert!(screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(screen.contains("d  Delete"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
+    assert!(screen.contains("S start"), "rendered screen:\n{screen}");
+    assert!(screen.contains("d delete"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("s stop"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("r restart"), "rendered screen:\n{screen}");
+    assert!(!screen.contains("p resume"), "rendered screen:\n{screen}");
 
     handle_key(
         &mut stopped,
@@ -1553,8 +1550,8 @@ fn selecting_the_shell_detail_view_tab_is_inert() {
         app.state().resource_shell_sessions.is_empty(),
         "selecting Shell must not start a session"
     );
-    let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.contains("[ Shell ]"), "rendered screen:\n{screen}");
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Shell 5/5"), "rendered screen:\n{screen}");
 }
 
 #[test]
@@ -1981,7 +1978,7 @@ fn a_delete_confirmation_is_a_raised_warning_surface() {
 
     assert_eq!(
         foreground_of(app.state(), 100, 24, "Confirm deletion"),
-        Color::Yellow
+        Color::Rgb(249, 226, 175)
     );
     assert_eq!(
         background_of(
@@ -1990,7 +1987,7 @@ fn a_delete_confirmation_is_a_raised_warning_surface() {
             24,
             "Press y/Enter to confirm or n/Esc to cancel."
         ),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2008,11 +2005,11 @@ fn help_and_failures_are_raised_semantic_surfaces() {
     );
     assert_eq!(
         foreground_of(help.state(), 100, 24, "Commands for api"),
-        Color::Blue
+        Color::Rgb(137, 180, 250)
     );
     assert_eq!(
         background_of(help.state(), 100, 24, "d  Delete"),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 
     let mut failed = App::new();
@@ -2028,11 +2025,11 @@ fn help_and_failures_are_raised_semantic_surfaces() {
     ));
     assert_eq!(
         foreground_of(failed.state(), 100, 24, "Command failed"),
-        Color::Red
+        Color::Rgb(243, 139, 168)
     );
     assert_eq!(
         background_of(failed.state(), 100, 24, "Press Esc to dismiss."),
-        Color::Black
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2205,12 +2202,12 @@ fn provider_bar_precedes_the_workspace_panes() {
 
     let screen = render_to_text(app.state(), 100, 24);
     let mut lines = screen.lines();
-    assert!(lines.next().expect("provider row").starts_with("Docker"));
+    assert!(lines.next().expect("provider row").starts_with(" Docker "));
     assert!(
         lines
             .next()
             .expect("workspace row")
-            .starts_with(" ▶ [2] Containers")
+            .starts_with("╭ 2 Containers")
     );
 }
 
@@ -2224,15 +2221,15 @@ fn numbered_panels_render_their_navigation_shortcuts() {
     );
 
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.starts_with("Docker"));
-    assert!(screen.contains("[2] Containers"));
+    assert!(screen.starts_with(" Docker "));
+    assert!(screen.contains("2 Containers"));
 }
 
 #[test]
 fn resource_panel_keeps_its_navigation_shortcut_while_loading_or_unavailable() {
     let mut loading_app = App::new();
     loading_app.update(docker_discovery().into_event());
-    assert!(render_to_text(loading_app.state(), 100, 24).contains("[2] Resources"));
+    assert!(render_to_text(loading_app.state(), 100, 24).contains("2 Resources"));
 
     let unavailable = ProviderDiscovery::new(
         docker_discovery().provider().clone(),
@@ -2240,20 +2237,50 @@ fn resource_panel_keeps_its_navigation_shortcut_while_loading_or_unavailable() {
     );
     let mut error_app = App::new();
     error_app.update(unavailable.into_event());
-    assert!(render_to_text(error_app.state(), 100, 24).contains("[2] Error"));
+    assert!(render_to_text(error_app.state(), 100, 24).contains("2 Error"));
 }
 
 #[test]
 fn each_resource_state_has_a_coloured_symbol_without_repeating_its_status_text() {
     for (state, status, symbol, colour) in [
-        (ResourceState::Running, "running", "●", Color::Green),
-        (ResourceState::Stopped, "exited", "○", Color::DarkGray),
-        (ResourceState::Paused, "paused", "‖", Color::Yellow),
-        (ResourceState::Transitioning, "restarting", "↻", Color::Blue),
-        (ResourceState::Broken, "dead", "✕", Color::Red),
+        (
+            ResourceState::Running,
+            "running",
+            "●",
+            Color::Rgb(166, 227, 161),
+        ),
+        (
+            ResourceState::Stopped,
+            "exited",
+            "○",
+            Color::Rgb(147, 153, 178),
+        ),
+        (
+            ResourceState::Paused,
+            "paused",
+            "‖",
+            Color::Rgb(249, 226, 175),
+        ),
+        (
+            ResourceState::Transitioning,
+            "restarting",
+            "↻",
+            Color::Rgb(137, 180, 250),
+        ),
+        (
+            ResourceState::Broken,
+            "dead",
+            "✕",
+            Color::Rgb(243, 139, 168),
+        ),
         // An unrecognised Provider status stays neutral rather than borrowing
         // the colour of a state Tuivir understands.
-        (ResourceState::Unknown, "teleporting", "?", Color::Reset),
+        (
+            ResourceState::Unknown,
+            "teleporting",
+            "?",
+            Color::Rgb(205, 214, 244),
+        ),
     ] {
         let mut app = App::new();
         let initial = refresh_request(app.update(docker_discovery().into_event()));
@@ -2267,7 +2294,16 @@ fn each_resource_state_has_a_coloured_symbol_without_repeating_its_status_text()
 
         let screen = render_to_text(app.state(), 100, 24);
         assert!(screen.contains(symbol), "rendered:\n{screen}");
-        assert!(!screen.contains(status), "rendered:\n{screen}");
+        let layout = ScreenLayout::measure(app.state(), ratatui::layout::Rect::new(0, 0, 100, 24));
+        let row = layout.panes.unwrap().resource_rows[0][0].1.y;
+        let resource_row = screen
+            .lines()
+            .nth(usize::from(row))
+            .unwrap()
+            .split('│')
+            .nth(1)
+            .unwrap();
+        assert!(!resource_row.contains(status), "rendered:\n{screen}");
         assert_eq!(
             foreground_of(app.state(), 100, 24, symbol),
             colour,
@@ -2285,7 +2321,10 @@ fn a_resource_name_is_left_uncoloured_by_its_resource_state() {
         snapshot(&[("container-a", "api", "nginx:1.27")]),
     );
 
-    assert_eq!(foreground_of(app.state(), 100, 24, "api"), Color::Reset);
+    assert_eq!(
+        foreground_of(app.state(), 100, 24, "api"),
+        Color::Rgb(205, 214, 244)
+    );
 }
 
 #[test]
@@ -2301,11 +2340,11 @@ fn an_empty_resource_panel_is_compact_muted_and_uses_the_terminal_background() {
     );
     assert_eq!(
         foreground_of(app.state(), 100, 24, "No resources"),
-        Color::DarkGray
+        Color::Rgb(147, 153, 178)
     );
     assert_eq!(
         background_of(app.state(), 100, 24, "No resources"),
-        Color::Reset
+        Color::Rgb(30, 30, 46)
     );
 }
 
@@ -2327,7 +2366,7 @@ fn bracket_keys_switch_the_active_workspace() {
         KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE),
     );
     assert_eq!(requests.len(), 1, "new Active Workspace is refreshed");
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Fixture"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker    Fixture "));
 
     let (_, requests) = handle_key(
         &mut app,
@@ -2336,7 +2375,7 @@ fn bracket_keys_switch_the_active_workspace() {
     // Returning refreshes Docker and asks again for the detail view whose load
     // was abandoned on the way out.
     assert_eq!(requests.len(), 1, "unexpected requests: {requests:?}");
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Fixture"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with(" Docker    Fixture"));
 }
 
 #[test]
@@ -2368,7 +2407,7 @@ fn workspace_key_activates_incus_and_requests_its_refresh() {
             ..
         } if provider_id == ProviderId::new("incus")
     ));
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Incus"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker    Incus "));
 }
 
 #[test]
@@ -2598,13 +2637,10 @@ fn a_selected_container_starts_on_snapshot_backed_overview() {
         Ok(snapshot(&[("container-a", "api", "nginx:1.27")])),
     ));
 
-    let screen = render_to_text(app.state(), 100, 24);
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Overview 1/5"), "rendered:\n{screen}");
     assert!(
-        screen.contains("[ Overview ]  Logs  Stats  Inspect"),
-        "rendered:\n{screen}"
-    );
-    assert!(
-        screen.find("[ Overview ]") < screen.find("Image: nginx:1.27"),
+        screen.find("Overview") < screen.find("Image: nginx:1.27"),
         "the Overview tab precedes its snapshot-backed content:\n{screen}"
     );
 }
@@ -2656,9 +2692,9 @@ fn docker_renders_every_provider_defined_resource_panel() {
 
     let screen = render_to_text(app.state(), 80, 30);
     assert!(screen.contains("Containers"), "rendered:\n{screen}");
-    assert!(screen.contains("Containers (1)"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
     assert!(screen.contains("Images"), "rendered:\n{screen}");
-    assert!(screen.contains("Images (1)"), "rendered:\n{screen}");
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
     assert!(screen.contains("api"), "rendered:\n{screen}");
     assert!(screen.contains("nginx:1.27"), "rendered:\n{screen}");
 }
@@ -2673,8 +2709,8 @@ fn every_resource_panel_advertises_its_effective_focus_key() {
 
     let screen = render_to_text(app.state(), 80, 30);
 
-    assert!(screen.contains("[2] Containers"), "rendered:\n{screen}");
-    assert!(screen.contains("[f7] Images"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("f7 Images"), "rendered:\n{screen}");
 }
 
 #[test]
@@ -2683,28 +2719,28 @@ fn focus_accents_a_pane_title_and_edge_without_a_thick_border() {
     ready_workspace(&mut app, docker_discovery(), docker_multi_panel_snapshot());
 
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [2] Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
     assert_eq!(
-        foreground_of(app.state(), 80, 30, "▶ [2] Containers"),
-        Color::Blue,
+        foreground_of(app.state(), 80, 30, "2 Containers"),
+        Color::Rgb(137, 180, 250),
         "the focused Pane title uses the primary accent"
     );
 
     app.invoke(Command::FocusResourcePanel(1));
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [3] Images"), "rendered:\n{screen}");
-    assert!(!screen.contains("▶ [2] Containers"));
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
+    assert_eq!(
+        foreground_of(app.state(), 80, 30, "2 Containers"),
+        Color::Rgb(205, 214, 244)
+    );
 
     app.invoke(Command::FocusDetails);
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(
-        screen.contains("┌ ▶ [enter] Details"),
-        "rendered:\n{screen}"
-    );
+    assert!(screen.contains("╭ nginx:1.27"), "rendered:\n{screen}");
 
     app.invoke(Command::FocusProviders);
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [3] Images"), "rendered:\n{screen}");
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
 }
 
 #[test]
@@ -2712,11 +2748,17 @@ fn selected_resource_uses_a_full_row_background_that_dims_without_focus() {
     let mut app = App::new();
     ready_workspace(&mut app, docker_discovery(), docker_multi_panel_snapshot());
 
-    assert_eq!(background_of(app.state(), 80, 30, "api"), Color::Blue);
+    assert_eq!(
+        background_of(app.state(), 80, 30, "● api"),
+        Color::Rgb(53, 63, 91)
+    );
 
     app.invoke(Command::FocusDetails);
 
-    assert_eq!(background_of(app.state(), 80, 30, "api"), Color::DarkGray);
+    assert_eq!(
+        background_of(app.state(), 80, 30, "● api"),
+        Color::Rgb(40, 41, 59)
+    );
 }
 
 #[test]
@@ -2760,7 +2802,7 @@ fn provider_workspaces_render_as_navigation_segments_with_the_active_target_on_t
     let screen = render_to_text(app.state(), 80, 30);
     let provider_bar = screen.lines().next().expect("a Provider bar");
     assert!(
-        provider_bar.starts_with("Docker   Fixture"),
+        provider_bar.starts_with(" Docker    Fixture"),
         "rendered:\n{screen}"
     );
     assert!(
@@ -2801,12 +2843,12 @@ fn the_active_workspace_stays_filled_without_focusing_the_provider_row() {
 
     assert_eq!(
         background_of(app.state(), 80, 30, "Docker"),
-        Color::Blue,
+        Color::Rgb(137, 180, 250),
         "the Active Workspace has a filled segment"
     );
     assert_eq!(
         foreground_of(app.state(), 80, 30, "Fixture"),
-        Color::DarkGray,
+        Color::Rgb(147, 153, 178),
         "inactive Provider Workspaces are subdued"
     );
 
@@ -2817,7 +2859,7 @@ fn the_active_workspace_stays_filled_without_focusing_the_provider_row() {
     );
     assert_eq!(
         background_of(app.state(), 80, 30, "Docker"),
-        Color::Blue,
+        Color::Rgb(137, 180, 250),
         "Pane focus does not remove the Active Workspace selection"
     );
 }
@@ -2981,7 +3023,7 @@ fn selecting_an_image_routes_details_by_panel_and_resource() {
     let screen = render_to_text(app.state(), 160, 30);
     assert!(screen.contains("Repository: nginx"), "rendered:\n{screen}");
     assert!(screen.contains("Identity: sha256:shared-id"));
-    assert!(screen.contains("[ Overview ]  Inspect"));
+    assert!(screen.contains(" Overview ─ Inspect "));
 }
 
 #[test]
@@ -3062,16 +3104,13 @@ fn moving_through_the_detail_views_loads_only_the_newly_visible_one() {
         ),
         "unexpected requests: {requests:?}"
     );
-    let screen = render_to_text(app.state(), 100, 24);
-    assert!(
-        screen.contains("Overview  [ Logs ]  Stats  Inspect"),
-        "rendered:\n{screen}"
-    );
+    let screen = render_to_text(app.state(), 80, 24);
+    assert!(screen.contains("Logs 2/5"), "rendered:\n{screen}");
 
     let (_, requests) = handle_key(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
 
     assert!(requests.is_empty(), "unexpected requests: {requests:?}");
-    assert!(render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Overview 1/5"));
 }
 
 /// The views are a ring, so moving past either end lands on the other rather
@@ -3086,12 +3125,10 @@ fn detail_views_wrap_around_at_both_ends() {
     );
 
     app.invoke(Command::PreviousDetailView);
-    assert!(render_to_text(app.state(), 100, 24).contains("Logs  Stats  Inspect  [ Shell ]"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Shell 5/5"));
 
     app.invoke(Command::NextDetailView);
-    assert!(
-        render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect  Shell")
-    );
+    assert!(render_to_text(app.state(), 80, 24).contains("Overview 1/5"));
 }
 
 /// Each Resource remembers its own Detail View Tab, so returning restores the
@@ -3113,14 +3150,14 @@ fn returning_to_a_resource_restores_its_detail_view_tab() {
     app.invoke(Command::SelectNext);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("[ Overview ]  Logs  Stats  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Overview 1/5"),
         "a Resource without a remembered Detail View Tab starts at Overview"
     );
 
     app.invoke(Command::SelectPrevious);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Overview  Logs  [ Stats ]  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Stats 3/5"),
         "returning to api restores Stats"
     );
 }
@@ -3147,7 +3184,7 @@ fn returning_to_a_resource_restores_its_shell_detail_view_tab() {
     app.invoke(Command::SelectPrevious);
 
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Logs  Stats  Inspect  [ Shell ]"),
+        render_to_text(app.state(), 80, 24).contains("Shell 5/5"),
         "returning to api should restore its Shell Detail View Tab"
     );
 }
@@ -3563,7 +3600,11 @@ fn selected_details_text_is_visibly_highlighted() {
 
     assert_eq!(
         &backgrounds[row][column + 1..column + 4],
-        &[Color::Blue, Color::Blue, Color::Blue],
+        &[
+            Color::Rgb(53, 63, 91),
+            Color::Rgb(53, 63, 91),
+            Color::Rgb(53, 63, 91)
+        ],
         "screen:\n{screen}",
     );
 }
@@ -3681,14 +3722,14 @@ fn configured_detail_view_keys_change_dispatch_and_help_together() {
 
     app.invoke(Command::FocusDetails);
     handle_key(&mut app, KeyEvent::new(KeyCode::F(12), KeyModifiers::NONE));
-    assert!(render_to_text(app.state(), 100, 24).contains("Overview  [ Logs ]  Stats  Inspect"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Logs 2/5"));
 
     handle_key(
         &mut app,
         KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
     );
     assert!(
-        render_to_text(app.state(), 100, 24).contains("Overview  [ Logs ]  Stats  Inspect"),
+        render_to_text(app.state(), 80, 24).contains("Logs 2/5"),
         "the replaced default no longer moves the view"
     );
 
@@ -3720,9 +3761,9 @@ fn a_selected_instance_offers_incus_views_rather_than_docker_equivalents() {
         Ok(incus_snapshot(&[("instance-a", "gateway", "Running")])),
     ));
 
-    let screen = render_to_text(app.state(), 100, 24);
+    let screen = render_to_text(app.state(), 180, 24);
     assert!(
-        screen.contains("[ Overview ]  Info  Config  Console Log"),
+        screen.contains(" Overview ─ Info ─ Config ─ Console Log "),
         "rendered:\n{screen}"
     );
     for docker_view in ["Logs", "Stats", "Inspect"] {
@@ -4107,11 +4148,11 @@ fn an_overridden_focus_key_renders_its_effective_hint() {
 
     let screen = render_to_text(app.state(), 100, 24);
     assert!(
-        screen.contains("[f10] Containers"),
+        screen.contains("f10 Containers"),
         "the panel hint follows the effective binding:\n{screen}"
     );
     assert!(
-        !screen.contains("[2] Containers"),
+        !screen.contains("2 Containers"),
         "the replaced default hint is gone:\n{screen}"
     );
 }
@@ -4151,7 +4192,7 @@ fn one_override_changes_dispatch_help_and_the_inline_hint_together() {
 
     // The inline hint follows the override.
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.contains("[f10] Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("f10 Containers"), "rendered:\n{screen}");
 
     // Contextual help follows the override.
     handle_key(
@@ -4322,7 +4363,7 @@ fn resizing_the_panes_disturbs_nothing_inside_them() {
 
     assert_ne!(
         app.state().pane_boundary.resources_percent(),
-        48,
+        36,
         "the Panes really did change size"
     );
     assert_eq!(
@@ -4353,7 +4394,7 @@ fn the_pane_boundary_survives_provider_workspace_navigation() {
         app.invoke(Command::MovePaneBoundaryLeft);
     }
     let chosen = app.state().pane_boundary.resources_percent();
-    assert_eq!(chosen, 33, "three steps left from the starting share");
+    assert_eq!(chosen, 25, "three steps left reach the minimum share");
 
     app.invoke(Command::NextWorkspace);
 

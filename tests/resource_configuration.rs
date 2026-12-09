@@ -131,7 +131,7 @@ async fn configuration_tab_displays_current_docker_limits_with_units() {
     let screen = render_to_text(app.state(), 140, 32);
     assert!(screen.contains("CPU limit (CPUs): 1.5"), "{screen}");
     assert!(screen.contains("Memory limit (GiB): 0.5"), "{screen}");
-    assert!(screen.contains("Review"), "{screen}");
+    assert!(screen.contains("review"), "{screen}");
 }
 
 fn press(app: &mut App, spelling: &str) -> Vec<ProviderRequest> {
@@ -959,7 +959,7 @@ async fn configuration_form_keeps_contextual_help_and_detail_tab_navigation() {
     assert!(screen.contains("Edit field"), "{screen}");
     press(&mut app, "esc");
     assert!(press(&mut app, "right").is_empty());
-    assert!(render_to_text(app.state(), 180, 36).contains("[ Shell ]"));
+    assert!(render_to_text(app.state(), 180, 36).contains(" Shell "));
 }
 
 #[tokio::test]
@@ -1552,20 +1552,20 @@ async fn configuration_form_distinguishes_unsaved_values_and_shows_compact_contr
     assert!(screen.contains("1 unsaved change"), "{screen}");
     let controls = screen
         .lines()
-        .find(|line| line.contains("ctrl+a") && line.contains("Review"));
+        .find(|line| line.contains("ctrl+a") && line.contains("review"));
     assert!(
-        controls.is_some_and(|line| line.contains("enter") && line.contains("Edit")),
+        controls.is_some_and(|line| line.contains("enter") && line.contains("edit")),
         "{screen}"
     );
     assert!(!screen.contains("Apply Configuration Draft"), "{screen}");
-    assert!(screen.contains("┌"), "{screen}");
+    assert!(screen.contains("╭"), "{screen}");
     press(&mut app, "enter");
     let screen = render_to_text(app.state(), 160, 28);
     assert!(screen.contains("Editing"), "{screen}");
     assert!(screen.contains("4▏"), "{screen}");
     assert!(
         screen.lines().any(|line| line.contains("enter")
-            && line.contains("Keep draft")
+            && line.contains("keep draft")
             && line.contains("ctrl+u")),
         "{screen}"
     );
@@ -1740,7 +1740,7 @@ async fn tart_settings_merges_native_fields_without_a_duplicate_config_tab() {
     let initial = r#"{"CPU":2,"Memory":4096,"State":"stopped","OS":"darwin","Disk":80,"Display":"1280x800","Architecture":"arm64","Network":{"Mode":"shared"}}"#;
     let (app, _, cli) = tart_app(initial, vec![]).await;
     let screen = render_to_text(app.state(), 180, 36);
-    assert!(screen.contains("[ Settings ]"), "{screen}");
+    assert!(screen.contains(" Settings "), "{screen}");
     let tabs = screen
         .lines()
         .find(|line| line.contains("Overview"))
@@ -2009,7 +2009,7 @@ async fn clicking_a_wrapped_read_only_value_copies_its_exact_original_string() {
     let backgrounds = tuivir::presentation::render_background_colours(app.state(), 150, 36);
     assert_eq!(
         backgrounds[row as usize][column as usize],
-        ratatui::style::Color::Blue,
+        ratatui::style::Color::Rgb(53, 63, 91),
         "Clicked value should be visibly selected"
     );
     press(&mut app, "y");
@@ -2024,6 +2024,9 @@ async fn dragging_back_across_wrapped_unicode_values_copies_only_source_text() {
     let initial =
         serde_json::json!({"CPU":2,"Memory":4096,"State":"stopped","Text":value}).to_string();
     let (mut app, _, cli) = tart_app(&initial, vec![]).await;
+    for _ in 0..3 {
+        app.invoke(Command::MovePaneBoundaryRight);
+    }
     let screen = render_to_text(app.state(), 150, 36);
     let (end_column, end_row) = point_at_text(&screen, "omega");
     let (start_column, start_row) = point_at_text(&screen, "世");

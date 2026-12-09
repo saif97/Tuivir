@@ -24,11 +24,11 @@ mod resource_shell_runtime;
 use resource_shell_runtime::{ResourceShellRuntime, ResourceShellRuntimeEvent};
 use tuivir::{
     application::{
-        App, AppEvent, Command, CommandRegistry, ProviderRequest, ResourceShellControls,
-        ResourceShellEffect, ResourceShellSessionId,
+        App, AppEvent, Command, ProviderRequest, ResourceShellControls, ResourceShellEffect,
+        ResourceShellSessionId,
     },
     infrastructure::{
-        config::{Env, FileSystemReader, load},
+        config::{Config, Env, FileSystemReader, load},
         pane_boundary_state::{Env as StateEnv, StateStorage, save as save_pane_boundary},
         process::{CliRunner, TokioCliRunner},
         runtime::{ProviderRuntime, RefreshTimer},
@@ -48,8 +48,8 @@ async fn main() -> io::Result<()> {
 
     // Configuration is loaded and validated before raw mode so a bad file
     // exits with a readable diagnostic instead of scrambling the terminal.
-    let registry = match load(&Env::from_environment(), &FileSystemReader) {
-        Ok(registry) => registry,
+    let config = match load(&Env::from_environment(), &FileSystemReader) {
+        Ok(config) => config,
         Err(error) => {
             eprintln!("{error}");
             std::process::exit(1);
@@ -72,7 +72,7 @@ async fn main() -> io::Result<()> {
         let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
         restore_screen(panic);
     }));
-    let result = run(&mut terminal, registry, pane_boundary, state_env).await;
+    let result = run(&mut terminal, config, pane_boundary, state_env).await;
     let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
     ratatui::restore();
     result
@@ -652,15 +652,17 @@ fn terminal_modifier_suffix(modifiers: KeyModifiers) -> String {
 
 async fn run(
     terminal: &mut DefaultTerminal,
-    registry: CommandRegistry,
+    config: Config,
     pane_boundary: tuivir::application::PaneBoundary,
     state_env: StateEnv,
 ) -> io::Result<()> {
+    let registry = config.commands;
     let cli = Arc::new(TokioCliRunner) as Arc<dyn CliRunner>;
     let runtime = ProviderRuntime::with_builtin_providers(cli);
     let (completion_tx, mut completion_rx) = mpsc::unbounded_channel();
     let mut shell_input = ShellInputRouter::new(registry.resource_shell_controls().clone());
     let mut app = App::with_registry_and_pane_boundary(registry, pane_boundary);
+    app.set_theme(config.theme);
     let state_storage = FileSystemReader;
     let mut clipboard = Osc52Clipboard(io::stdout());
     let mut detail_dispatch = DetailDispatchQueue::new(DETAIL_DISPATCH_QUIET_PERIOD);

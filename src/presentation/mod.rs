@@ -3,6 +3,7 @@ mod input;
 mod mouse_routing;
 mod render;
 mod screen_layout;
+mod theme;
 
 pub use input::{MouseAction, MouseInput, key_from_event, mouse_from_event};
 pub use mouse_routing::resolve as resolve_mouse;

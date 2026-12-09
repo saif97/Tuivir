@@ -1070,7 +1070,13 @@ async fn installed_but_unreachable_docker_stays_visible_with_actionable_error() 
     );
     let screen = render_to_text(app.state(), 100, 24);
     assert!(screen.contains("Docker provider is unavailable"));
-    assert!(screen.contains("Cannot connect to the Docker daemon"));
+    let wrapped_error = screen
+        .lines()
+        .filter_map(|line| line.split('│').nth(1))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(wrapped_error.contains("Cannot connect to the Docker daemon"));
     assert!(screen.contains("docker context show"));
 }
 

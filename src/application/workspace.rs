@@ -512,12 +512,10 @@ impl ProviderWorkspaceState {
                 if detail_target.view_id.0 == OVERVIEW_DETAIL_VIEW_ID {
                     snapshot.resource(&detail_target.resource).map(|resource| {
                         ResourceDetails::from_lines(
-                            std::iter::once(resource.name.clone()).chain(
-                                resource
-                                    .fields
-                                    .iter()
-                                    .map(|(label, value)| format!("{label}: {value}")),
-                            ),
+                            resource
+                                .fields
+                                .iter()
+                                .map(|(label, value)| format!("{label}: {value}")),
                         )
                     })
                 } else {

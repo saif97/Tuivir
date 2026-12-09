@@ -110,6 +110,7 @@ fn operation_failure(
 
 #[derive(Default)]
 pub struct AppState {
+    pub theme: super::Theme,
     pub configuration_drafts: HashMap<(ProviderId, ResourceTarget), ConfigurationDraft>,
     pub providers: Vec<ProviderWorkspaceState>,
     pub focused_pane: FocusedPane,
@@ -260,6 +261,7 @@ impl AppState {
 /// First effective bindings projected for inline display.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyHints {
+    pub help: Option<String>,
     pub confirm: Option<String>,
     pub cancel: Option<String>,
     pub copy_details: Option<String>,
@@ -287,6 +289,9 @@ impl KeyHints {
                 })
         };
         Self {
+            help: registry
+                .first_key(Command::ToggleHelp)
+                .map(|key| key.to_string()),
             confirm: confirmation_keys(Command::Confirm),
             cancel: confirmation_keys(Command::Cancel),
             copy_details: registry
@@ -425,6 +430,10 @@ impl App {
             pending_resource_shell_effects: Vec::new(),
             quit_is_ready: false,
         }
+    }
+
+    pub fn set_theme(&mut self, theme: super::Theme) {
+        self.state.theme = theme;
     }
 
     pub fn state(&self) -> &AppState {
