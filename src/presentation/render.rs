@@ -105,7 +105,6 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             return;
         };
 
-        let columns = [panes.resources, panes.details];
         let presentation = provider.presentation();
         let workspace_view = match &presentation {
             WorkspacePresentation::Ready(view) => Some(view),
@@ -115,7 +114,7 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             state,
             &presentation,
             frame,
-            columns[0],
+            panes.resources,
             &panes.resource_panels,
         );
         render_details_panel(
@@ -435,7 +434,6 @@ fn render_workspace_panel(
                 pane_title(
                     resource_hints.first().and_then(Option::as_deref),
                     "Resources",
-                    resource_focus,
                 ),
                 resource_focus,
             )),
@@ -452,11 +450,7 @@ fn render_workspace_panel(
             .wrap(ratatui::widgets::Wrap { trim: true })
             .block(pane_block(
                 theme,
-                pane_title(
-                    resource_hints.first().and_then(Option::as_deref),
-                    "Error",
-                    resource_focus,
-                ),
+                pane_title(resource_hints.first().and_then(Option::as_deref), "Error"),
                 resource_focus,
             )),
             area,
@@ -469,7 +463,6 @@ fn render_workspace_panel(
                         pane_title(
                             resource_hints.first().and_then(Option::as_deref),
                             "Resources",
-                            resource_focus,
                         ),
                         resource_focus,
                     )),
@@ -566,7 +559,7 @@ fn render_resource_panel(
         panel.resources.len()
     );
     let title = super::screen_layout::clip_label(
-        &pane_title(resources_hint, &panel.title, focused),
+        &pane_title(resources_hint, &panel.title),
         area.width
             .saturating_sub(2)
             .saturating_sub(super::screen_layout::label_width(&count)),
@@ -678,7 +671,7 @@ fn panel_title_style(theme: Theme, focused: bool) -> Style {
 
 /// Builds a workspace panel title that prefixes the focus key, or shows only the
 /// label when the focus Command is unbound.
-pub(super) fn pane_title(hint: Option<&str>, label: &str, _focused: bool) -> String {
+pub(super) fn pane_title(hint: Option<&str>, label: &str) -> String {
     match hint {
         Some(key) => format!(" {key} {label} "),
         None => format!(" {label} "),
@@ -719,7 +712,7 @@ fn render_details_panel(
         if selected.is_some() {
             String::new()
         } else {
-            pane_title(details_hint, "Details", focused)
+            pane_title(details_hint, "Details")
         },
         focused,
     );
@@ -778,7 +771,7 @@ fn render_details_panel(
             let label = if panes.detail_tabs_collapsed {
                 collapsed_detail_label(title, index, tabs.len())
             } else {
-                detail_view_label(title, *selected)
+                detail_view_label(title)
             };
             let style = if *selected {
                 theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
@@ -1146,10 +1139,6 @@ fn render_detail_content(
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-pub(super) fn selection_style(theme: Theme) -> Style {
-    theme.selection(true)
-}
-
 fn detail_line(
     theme: Theme,
     text: &str,
@@ -1183,7 +1172,7 @@ fn detail_line(
     let after = text.chars().skip(last).collect::<String>();
     Line::from(vec![
         Span::raw(before),
-        Span::styled(selected, selection_style(theme)),
+        Span::styled(selected, theme.selection(true)),
         Span::raw(after),
     ])
 }

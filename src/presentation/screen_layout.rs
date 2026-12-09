@@ -5,7 +5,9 @@
 
 use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 
-use crate::application::{AppState, FocusedPane, WorkspacePresentation, WorkspaceView};
+use crate::application::{
+    AppState, FocusedPane, PaneBoundary, WorkspacePresentation, WorkspaceView,
+};
 
 use super::render::visible_resource_range;
 
@@ -15,6 +17,8 @@ pub const PROVIDER_LABEL_GAP: u16 = 2;
 pub const PROVIDER_WORKSPACE_GAP: u16 = 3;
 /// Blank columns between one Detail View Tab label and the next.
 pub const DETAIL_VIEW_GAP: u16 = 1;
+const PANE_GAP: u16 = 1;
+const MINIMUM_TERMINAL_WIDTH: u16 = PaneBoundary::MINIMUM_PANE_WIDTH * 2 + PANE_GAP;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScreenLayout {
@@ -152,14 +156,12 @@ impl ScreenLayout {
 
         let panel_count = state
             .active_workspace()
-            .map_or(0, |provider| match provider.presentation() {
-                WorkspacePresentation::Ready(view) => view.panels().len(),
-                _ => 1,
-            })
+            .and_then(|workspace| workspace.resource_panel_count())
+            .unwrap_or(1)
             .max(1);
         let required_height = (panel_count * 3 + 2).min(u16::MAX as usize) as u16;
-        let minimum_size =
-            (area.width < 41 || area.height < required_height).then_some((41, required_height));
+        let minimum_size = (area.width < MINIMUM_TERMINAL_WIDTH || area.height < required_height)
+            .then_some((MINIMUM_TERMINAL_WIDTH, required_height));
         let panes = if minimum_size.is_none() {
             measure_panes(state, workspace)
         } else {
@@ -247,20 +249,21 @@ pub fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
 
 fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
     let provider = state.active_workspace()?;
-    let resources_width = state
-        .pane_boundary
-        .resources_width(workspace.width)
-        .min(workspace.width.saturating_sub(21));
+    let resources_width = state.pane_boundary.resources_width(workspace.width).min(
+        workspace
+            .width
+            .saturating_sub(PaneBoundary::MINIMUM_PANE_WIDTH + PANE_GAP),
+    );
     let columns = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(resources_width), Constraint::Min(0)])
-        .spacing(1)
+        .spacing(PANE_GAP)
         .split(workspace);
     let (resources, details) = (columns[0], columns[1]);
     let pane_boundary = Rect::new(
         resources.right().saturating_sub(1),
         resources.y,
-        3.min(workspace.width),
+        (2 + PANE_GAP).min(workspace.width),
         resources.height,
     );
 
@@ -282,12 +285,10 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
         });
     };
 
-    let panel_areas = resource_panel_areas(&view, resources);
+    let resource_panels = resource_panel_areas(&view, resources);
 
-    let mut resource_panels = Vec::new();
     let mut resource_rows = Vec::new();
-    for (panel, panel_area) in view.panels().zip(panel_areas.iter().copied()) {
-        resource_panels.push(panel_area);
+    for (panel, panel_area) in view.panels().zip(resource_panels.iter().copied()) {
         let viewport_height = panel_area.height.saturating_sub(2) as usize;
         let visible = visible_resource_range(
             panel.selected_index,
@@ -341,7 +342,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
         .map_or(0, |state| label_width(&state_chip_label(state)));
     let full_width = tabs
         .iter()
-        .map(|(title, _)| label_width(&detail_view_label(title, false)))
+        .map(|(title, _)| label_width(&detail_view_label(title)))
         .sum::<u16>()
         + (tabs.len().saturating_sub(1) as u16) * DETAIL_VIEW_GAP;
     let detail_tabs_collapsed = full_width
@@ -363,7 +364,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
         detail_views[active] = Rect::new(x, header.y, tabs_width, header.height);
     } else {
         for (index, (title, _)) in tabs.iter().enumerate() {
-            let width = label_width(&detail_view_label(title, false));
+            let width = label_width(&detail_view_label(title));
             detail_views[index] = Rect::new(x, header.y, width, header.height);
             x = x.saturating_add(width + DETAIL_VIEW_GAP);
         }
@@ -444,7 +445,7 @@ pub(super) fn provider_metadata_label(state: &AppState, available: u16) -> Optio
 }
 
 /// Builds one Detail View Tab label exactly as the Details Pane draws it.
-pub fn detail_view_label(title: &str, _selected: bool) -> String {
+pub fn detail_view_label(title: &str) -> String {
     format!(" {title} ")
 }
 
