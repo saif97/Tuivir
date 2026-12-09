@@ -2210,7 +2210,7 @@ fn provider_bar_precedes_the_workspace_panes() {
         lines
             .next()
             .expect("workspace row")
-            .starts_with(" ▶ [2] Containers")
+            .starts_with("╭ 2 Containers")
     );
 }
 
@@ -2225,14 +2225,14 @@ fn numbered_panels_render_their_navigation_shortcuts() {
 
     let screen = render_to_text(app.state(), 100, 24);
     assert!(screen.starts_with("Docker"));
-    assert!(screen.contains("[2] Containers"));
+    assert!(screen.contains("2 Containers"));
 }
 
 #[test]
 fn resource_panel_keeps_its_navigation_shortcut_while_loading_or_unavailable() {
     let mut loading_app = App::new();
     loading_app.update(docker_discovery().into_event());
-    assert!(render_to_text(loading_app.state(), 100, 24).contains("[2] Resources"));
+    assert!(render_to_text(loading_app.state(), 100, 24).contains("2 Resources"));
 
     let unavailable = ProviderDiscovery::new(
         docker_discovery().provider().clone(),
@@ -2240,7 +2240,7 @@ fn resource_panel_keeps_its_navigation_shortcut_while_loading_or_unavailable() {
     );
     let mut error_app = App::new();
     error_app.update(unavailable.into_event());
-    assert!(render_to_text(error_app.state(), 100, 24).contains("[2] Error"));
+    assert!(render_to_text(error_app.state(), 100, 24).contains("2 Error"));
 }
 
 #[test]
@@ -2656,9 +2656,9 @@ fn docker_renders_every_provider_defined_resource_panel() {
 
     let screen = render_to_text(app.state(), 80, 30);
     assert!(screen.contains("Containers"), "rendered:\n{screen}");
-    assert!(screen.contains("Containers (1)"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
     assert!(screen.contains("Images"), "rendered:\n{screen}");
-    assert!(screen.contains("Images (1)"), "rendered:\n{screen}");
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
     assert!(screen.contains("api"), "rendered:\n{screen}");
     assert!(screen.contains("nginx:1.27"), "rendered:\n{screen}");
 }
@@ -2673,8 +2673,8 @@ fn every_resource_panel_advertises_its_effective_focus_key() {
 
     let screen = render_to_text(app.state(), 80, 30);
 
-    assert!(screen.contains("[2] Containers"), "rendered:\n{screen}");
-    assert!(screen.contains("[f7] Images"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("f7 Images"), "rendered:\n{screen}");
 }
 
 #[test]
@@ -2683,28 +2683,28 @@ fn focus_accents_a_pane_title_and_edge_without_a_thick_border() {
     ready_workspace(&mut app, docker_discovery(), docker_multi_panel_snapshot());
 
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [2] Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("2 Containers"), "rendered:\n{screen}");
     assert_eq!(
-        foreground_of(app.state(), 80, 30, "▶ [2] Containers"),
+        foreground_of(app.state(), 80, 30, "2 Containers"),
         Color::Blue,
         "the focused Pane title uses the primary accent"
     );
 
     app.invoke(Command::FocusResourcePanel(1));
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [3] Images"), "rendered:\n{screen}");
-    assert!(!screen.contains("▶ [2] Containers"));
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
+    assert_eq!(
+        foreground_of(app.state(), 80, 30, "2 Containers"),
+        Color::Reset
+    );
 
     app.invoke(Command::FocusDetails);
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(
-        screen.contains("┌ ▶ [enter] Details"),
-        "rendered:\n{screen}"
-    );
+    assert!(screen.contains("╭ enter Details"), "rendered:\n{screen}");
 
     app.invoke(Command::FocusProviders);
     let screen = render_to_text(app.state(), 80, 30);
-    assert!(screen.contains("▶ [3] Images"), "rendered:\n{screen}");
+    assert!(screen.contains("3 Images"), "rendered:\n{screen}");
 }
 
 #[test]
@@ -4107,11 +4107,11 @@ fn an_overridden_focus_key_renders_its_effective_hint() {
 
     let screen = render_to_text(app.state(), 100, 24);
     assert!(
-        screen.contains("[f10] Containers"),
+        screen.contains("f10 Containers"),
         "the panel hint follows the effective binding:\n{screen}"
     );
     assert!(
-        !screen.contains("[2] Containers"),
+        !screen.contains("2 Containers"),
         "the replaced default hint is gone:\n{screen}"
     );
 }
@@ -4151,7 +4151,7 @@ fn one_override_changes_dispatch_help_and_the_inline_hint_together() {
 
     // The inline hint follows the override.
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.contains("[f10] Containers"), "rendered:\n{screen}");
+    assert!(screen.contains("f10 Containers"), "rendered:\n{screen}");
 
     // Contextual help follows the override.
     handle_key(

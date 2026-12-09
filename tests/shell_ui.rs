@@ -1,0 +1,90 @@
+use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Modifier};
+use tuivir::{
+    application::{App, Command, DetailView, Resource, ResourcePanel, WorkspaceSnapshot},
+    domain::{
+        Provider, ProviderId, ProviderVersion, ResourceId, ResourcePanelId, ResourceState,
+        TargetEnvironment,
+    },
+    infrastructure::provider::ProviderDiscovery,
+    presentation::{ScreenLayout, render, render_to_text},
+};
+
+mod common;
+
+fn workspace(counts: &[usize]) -> App {
+    let mut app = App::new();
+    common::ready_workspace(
+        &mut app,
+        ProviderDiscovery::new(
+            Provider::new(
+                ProviderId::new("fixture"),
+                "Fixture",
+                Some(TargetEnvironment::new("local")),
+                Some(ProviderVersion::new("1.2.3")),
+            ),
+            None,
+        ),
+        WorkspaceSnapshot {
+            panels: counts
+                .iter()
+                .enumerate()
+                .map(|(panel, count)| ResourcePanel {
+                    id: ResourcePanelId::new(format!("panel-{panel}")),
+                    title: ["Containers", "Images", "Volumes"]
+                        .get(panel)
+                        .unwrap_or(&"Resources")
+                        .to_string(),
+                    detail_views: vec![
+                        DetailView::new("logs", "Logs"),
+                        DetailView::new("stats", "Stats"),
+                    ],
+                    resources: (0..*count)
+                        .map(|index| Resource {
+                            id: ResourceId::new(format!("{panel}-{index}")),
+                            name: format!("resource-{panel}-{index}"),
+                            secondary_text: None,
+                            status: Some("Up 2 hours".into()),
+                            state: Some(ResourceState::Running),
+                            fields: vec![
+                                ("Image", "alpine:3.21".into()),
+                                ("Status", "Up 2 hours".into()),
+                            ],
+                            snapshot_details: vec![],
+                            available_commands: &[],
+                            shell: None,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        },
+    );
+    app
+}
+
+#[test]
+fn resource_panels_have_rounded_frames_with_selection_counts_in_the_border() {
+    let mut app = workspace(&[7]);
+    app.invoke(Command::SelectNext);
+    let state = app.state();
+    let panes = ScreenLayout::measure(state, Rect::new(0, 0, 100, 24))
+        .panes
+        .unwrap();
+    let area = panes.resource_panels[0];
+    let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    terminal.draw(|frame| render(state, frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let top = (area.x..area.right())
+        .map(|x| buffer[(x, area.y)].symbol())
+        .collect::<String>();
+    assert!(top.starts_with("╭ 2 Containers "), "{top}");
+    assert!(top.ends_with(" 2/7 ╮"), "{top}");
+    assert_eq!(buffer[(area.x, area.y + 1)].symbol(), "│");
+    assert_eq!(buffer[(area.x, area.bottom() - 1)].symbol(), "╰");
+    assert!(
+        buffer[(area.x + 2, area.y)]
+            .modifier
+            .contains(Modifier::BOLD)
+    );
+    let screen = render_to_text(state, 100, 24);
+    assert!(screen.contains("resource-0-1"));
+}

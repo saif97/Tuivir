@@ -53,13 +53,6 @@ pub(super) enum ThemeRole {
     RaisedSurface,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum PaneChrome {
-    Resource,
-    Details,
-    Full,
-}
-
 fn theme_colour(role: ThemeRole) -> Color {
     match role {
         ThemeRole::Primary => Color::Blue,
@@ -88,6 +81,7 @@ fn modal_block(title: impl Into<Line<'static>>, accent: ThemeRole) -> Block<'sta
         .title_style(themed_style(accent))
         .border_style(themed_style(accent))
         .style(raised_surface_style())
+        .border_type(BorderType::Rounded)
         .borders(Borders::ALL)
 }
 
@@ -433,7 +427,6 @@ fn render_workspace_panel(
                     resource_focus,
                 ),
                 resource_focus,
-                PaneChrome::Full,
             )),
             area,
         ),
@@ -453,7 +446,6 @@ fn render_workspace_panel(
                     resource_focus,
                 ),
                 resource_focus,
-                PaneChrome::Full,
             )),
             area,
         ),
@@ -467,7 +459,6 @@ fn render_workspace_panel(
                             resource_focus,
                         ),
                         resource_focus,
-                        PaneChrome::Resource,
                     )),
                     area,
                 );
@@ -568,15 +559,20 @@ fn render_resource_panel(
         )));
     }
     frame.render_widget(
-        List::new(items).block(pane_block(
-            pane_title(
-                resources_hint,
-                &format!("{} ({})", panel.title, panel.resources.len()),
-                focused,
+        List::new(items).block(
+            pane_block(pane_title(resources_hint, &panel.title, focused), focused).title_top(
+                Line::from(format!(
+                    " {}/{} ",
+                    if panel.resources.is_empty() {
+                        0
+                    } else {
+                        view.selected_index + 1
+                    },
+                    panel.resources.len()
+                ))
+                .right_aligned(),
             ),
-            focused,
-            PaneChrome::Resource,
-        )),
+        ),
         area,
     );
     render_resource_scrollbar(visible, viewport_height, panel.resources.len(), frame, area);
@@ -670,30 +666,20 @@ fn panel_title_style(focused: bool) -> Style {
 
 /// Builds a workspace panel title that prefixes the focus key, or shows only the
 /// label when the focus Command is unbound.
-pub(super) fn pane_title(hint: Option<&str>, label: &str, focused: bool) -> String {
-    let title = match hint {
-        Some(key) => format!(" [{key}] {label} "),
+pub(super) fn pane_title(hint: Option<&str>, label: &str, _focused: bool) -> String {
+    match hint {
+        Some(key) => format!(" {key} {label} "),
         None => format!(" {label} "),
-    };
-    if focused {
-        format!(" ▶{title}")
-    } else {
-        title
     }
 }
 
-pub(super) fn pane_block(title: String, focused: bool, chrome: PaneChrome) -> Block<'static> {
-    let borders = match chrome {
-        PaneChrome::Resource => Borders::TOP | Borders::BOTTOM | Borders::RIGHT,
-        PaneChrome::Details => Borders::TOP | Borders::BOTTOM | Borders::LEFT,
-        PaneChrome::Full => Borders::ALL,
-    };
+pub(super) fn pane_block(title: String, focused: bool) -> Block<'static> {
     Block::default()
         .title(title)
         .title_style(panel_title_style(focused))
         .border_style(panel_title_style(focused))
-        .border_type(BorderType::Plain)
-        .borders(borders)
+        .border_type(BorderType::Rounded)
+        .borders(Borders::ALL)
 }
 
 #[allow(clippy::too_many_arguments)] // Rendering receives the already-measured host frame.
@@ -733,11 +719,7 @@ fn render_details_panel(
             }
         });
 
-    let block = pane_block(
-        pane_title(details_hint, "Details", focused),
-        focused,
-        PaneChrome::Details,
-    );
+    let block = pane_block(pane_title(details_hint, "Details", focused), focused);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
