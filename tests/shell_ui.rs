@@ -297,3 +297,17 @@ fn terminal_and_monochrome_themes_inherit_the_terminal_background() {
         }
     }
 }
+
+#[test]
+fn provider_navigation_uses_padded_chips_and_drops_version_before_target() {
+    let app = workspace(&[1]);
+    let screen = render_to_text(app.state(), 100, 24);
+    let bar = screen.lines().next().unwrap();
+    assert!(bar.starts_with(" Fixture "), "{bar}");
+    assert!(bar.ends_with("Target: local · 1.2.3"), "{bar}");
+    let narrow = render_to_text(app.state(), 24, 24);
+    let bar = narrow.lines().next().unwrap();
+    assert!(bar.contains("Fixture"), "{bar}");
+    assert!(bar.ends_with("Target: local"), "{bar}");
+    assert!(!bar.contains("1.2.3"), "{bar}");
+}

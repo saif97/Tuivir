@@ -27,8 +27,8 @@ pub struct ScreenLayout {
     pub status: Rect,
     /// The Providers Pane label inside the provider bar.
     pub provider_selector: Rect,
-    /// The Active Workspace's Target Environment, kept apart from navigation.
-    pub active_target: Option<Rect>,
+    /// Target Environment and Provider Version, kept apart from navigation.
+    pub active_metadata: Option<Rect>,
     /// One region per Provider Workspace, in the order they are drawn.
     pub provider_workspaces: Vec<Rect>,
     /// Absent until a Provider Workspace is active.
@@ -85,7 +85,7 @@ impl ScreenLayout {
                 workspace: rows[1],
                 status: Rect::default(),
                 provider_selector: Rect::default(),
-                active_target: None,
+                active_metadata: None,
                 provider_workspaces: Vec::new(),
                 panes: None,
                 minimum_size: None,
@@ -110,10 +110,25 @@ impl ScreenLayout {
         let mut x = provider_bar.x;
         let selector_width = u16::from(state.providers.is_empty())
             * (label_width(&provider_selector_label(state)) + PROVIDER_LABEL_GAP);
-        let provider_selector = Rect::new(x, provider_bar.y, selector_width, 1);
+        let selector_width = selector_width.min(provider_bar.width);
+        let provider_selector = Rect::new(x, provider_bar.y, selector_width, provider_bar.height);
         x += selector_width;
 
-        let active_target = active_target_label(state).map(|label| {
+        let navigation_width = state
+            .providers
+            .iter()
+            .enumerate()
+            .map(|(index, _)| label_width(&provider_workspace_label(state, index)))
+            .sum::<u16>()
+            .saturating_add(
+                (state.providers.len().saturating_sub(1) as u16)
+                    .saturating_mul(PROVIDER_WORKSPACE_GAP),
+            );
+        let metadata_budget = provider_bar
+            .width
+            .saturating_sub(navigation_width)
+            .saturating_sub(2);
+        let active_metadata = provider_metadata_label(state, metadata_budget).map(|label| {
             let width = label_width(&label).min(provider_bar.width);
             Rect::new(
                 provider_bar.right().saturating_sub(width),
@@ -122,12 +137,12 @@ impl ScreenLayout {
                 1,
             )
         });
-        let navigation_end = active_target.map_or(provider_bar.right(), |area| area.x);
+        let navigation_end = active_metadata.map_or(provider_bar.right(), |area| area.x);
 
         let mut provider_workspaces = Vec::with_capacity(state.providers.len());
         for index in 0..state.providers.len() {
             if index > 0 {
-                x += PROVIDER_WORKSPACE_GAP;
+                x = x.saturating_add(PROVIDER_WORKSPACE_GAP).min(navigation_end);
             }
             let width = label_width(&provider_workspace_label(state, index))
                 .min(navigation_end.saturating_sub(x));
@@ -167,7 +182,7 @@ impl ScreenLayout {
             workspace,
             status,
             provider_selector,
-            active_target,
+            active_metadata,
             provider_workspaces,
             panes,
             minimum_size,
@@ -400,19 +415,29 @@ pub fn provider_workspace_label(state: &AppState, index: usize) -> String {
         Some(key) => format!("[{key}] {}", provider.name()),
         None => provider.name().to_owned(),
     };
-    if index == 0 && state.focused_pane == FocusedPane::Providers {
-        format!("▶ {label}")
+    if Some(index) == state.active_provider {
+        format!(" {label} ")
     } else {
         label
     }
 }
 
-/// Builds the Active Workspace's Target Environment label.
-pub fn active_target_label(state: &AppState) -> Option<String> {
-    state
-        .active_workspace()
-        .and_then(|workspace| workspace.target_environment())
-        .map(|target| format!("Target: {target}"))
+/// Keep navigation visible, dropping Version before Target Environment.
+pub(super) fn provider_metadata_label(state: &AppState, available: u16) -> Option<String> {
+    let workspace = state.active_workspace()?;
+    let target = workspace
+        .target_environment()
+        .map(|target| format!("Target: {target}"));
+    let version = workspace.version().map(ToString::to_string);
+    let full = [target.as_deref(), version.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if !full.is_empty() && label_width(&full) <= available {
+        return Some(full);
+    }
+    target.filter(|label| label_width(label) <= available)
 }
 
 /// Builds one Detail View Tab label exactly as the Details Pane draws it.

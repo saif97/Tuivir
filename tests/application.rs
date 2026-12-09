@@ -2205,7 +2205,7 @@ fn provider_bar_precedes_the_workspace_panes() {
 
     let screen = render_to_text(app.state(), 100, 24);
     let mut lines = screen.lines();
-    assert!(lines.next().expect("provider row").starts_with("Docker"));
+    assert!(lines.next().expect("provider row").starts_with(" Docker "));
     assert!(
         lines
             .next()
@@ -2224,7 +2224,7 @@ fn numbered_panels_render_their_navigation_shortcuts() {
     );
 
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(screen.starts_with("Docker"));
+    assert!(screen.starts_with(" Docker "));
     assert!(screen.contains("2 Containers"));
 }
 
@@ -2369,7 +2369,7 @@ fn bracket_keys_switch_the_active_workspace() {
         KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE),
     );
     assert_eq!(requests.len(), 1, "new Active Workspace is refreshed");
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Fixture"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker    Fixture "));
 
     let (_, requests) = handle_key(
         &mut app,
@@ -2378,7 +2378,7 @@ fn bracket_keys_switch_the_active_workspace() {
     // Returning refreshes Docker and asks again for the detail view whose load
     // was abandoned on the way out.
     assert_eq!(requests.len(), 1, "unexpected requests: {requests:?}");
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Fixture"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with(" Docker    Fixture"));
 }
 
 #[test]
@@ -2410,7 +2410,7 @@ fn workspace_key_activates_incus_and_requests_its_refresh() {
             ..
         } if provider_id == ProviderId::new("incus")
     ));
-    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker   Incus"));
+    assert!(render_to_text(app.state(), 100, 24).starts_with("Docker    Incus "));
 }
 
 #[test]
@@ -2805,7 +2805,7 @@ fn provider_workspaces_render_as_navigation_segments_with_the_active_target_on_t
     let screen = render_to_text(app.state(), 80, 30);
     let provider_bar = screen.lines().next().expect("a Provider bar");
     assert!(
-        provider_bar.starts_with("Docker   Fixture"),
+        provider_bar.starts_with(" Docker    Fixture"),
         "rendered:\n{screen}"
     );
     assert!(

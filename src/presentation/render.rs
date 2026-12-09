@@ -34,9 +34,9 @@ pub struct ResourceShellCell {
 }
 
 use super::screen_layout::{
-    ScreenLayout, WorkspacePanes, active_target_label, collapsed_detail_label, command_error_area,
-    confirmation_area, detail_tabs, detail_view_label, help_overlay_area, provider_selector_label,
-    provider_workspace_label,
+    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, confirmation_area,
+    detail_tabs, detail_view_label, help_overlay_area, provider_metadata_label,
+    provider_selector_label, provider_workspace_label,
 };
 
 use super::theme::ThemeRole;
@@ -375,7 +375,12 @@ fn render_provider_bar(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenL
             area,
         );
     }
-    if let (Some(target), Some(target_area)) = (active_target_label(state), layout.active_target) {
+    if let (Some(target), Some(target_area)) = (
+        layout
+            .active_metadata
+            .and_then(|area| provider_metadata_label(state, area.width)),
+        layout.active_metadata,
+    ) {
         frame.render_widget(
             Paragraph::new(Span::styled(target, theme.style(ThemeRole::Muted)))
                 .alignment(Alignment::Right),
