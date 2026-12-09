@@ -363,12 +363,17 @@ impl CommandRegistry {
     ///
     /// Unbound Commands are omitted: they are not controls the user has.
     pub fn in_scope(&self, scope: CommandScope) -> impl Iterator<Item = &EffectiveCommand> {
+        self.all_in_scope(scope).filter(|command| !command.keys.is_empty())
+    }
+
+    /// All registered Commands in a structural scope, including unbound ones.
+    pub fn all_in_scope(&self, scope: CommandScope) -> impl Iterator<Item = &EffectiveCommand> {
         self.commands.iter().filter(move |command| {
             command.scopes.iter().any(|registered| {
                 registered == &scope
                     || (*registered == CommandScope::ResourceView
                         && matches!(scope, CommandScope::ResourcePanel(_)))
-            }) && !command.keys.is_empty()
+            })
         })
     }
 

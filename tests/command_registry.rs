@@ -465,3 +465,14 @@ fn the_pane_boundary_commands_take_configured_keys() {
         "the replaced default no longer resizes"
     );
 }
+
+#[test]
+fn palette_enumeration_includes_unbound_commands_without_changing_key_dispatch() {
+    let registry = effective(&[("resource_stop", &[])]);
+    let stop = registry.all_in_scope(CommandScope::ResourcePanel(0))
+        .find(|entry| entry.id == "resource_stop").expect("unbound Stop is discoverable");
+    assert!(stop.keys.is_empty());
+    assert_eq!(registry.resolve(CommandScope::ResourcePanel(0), key("s")), None);
+    assert!(!registry.all_in_scope(CommandScope::ProviderSelector)
+        .any(|entry| entry.id == "resource_stop"));
+}
