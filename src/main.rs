@@ -447,9 +447,7 @@ fn resolve_key_command(app: &App, event: KeyEvent) -> Option<Command> {
 /// Session can reclaim input. In particular, Enter must confirm Quit rather
 /// than refocus the terminal and send it a newline.
 fn resolve_modal_key_command(app: &App, event: KeyEvent) -> Option<Command> {
-    app.state()
-        .confirmation
-        .is_some()
+    (app.state().confirmation.is_some() || app.state().command_palette.is_some())
         .then(|| resolve_key_command(app, event))
         .flatten()
 }
@@ -691,7 +689,7 @@ async fn run(
                     app.state(),
                     &measured,
                 ));
-                presentation::render_with_layout(app.state(), frame, &measured);
+                presentation::render_base_with_layout(app.state(), frame, &measured);
                 if let (Some(session), Some(shell)) = (
                     app.state().visible_running_resource_shell_session(),
                     measured.resource_shell,
@@ -709,6 +707,7 @@ async fn run(
                     // wakeup pending while their PTYs continue draining output.
                     resource_shell_runtime.acknowledge_output(session.id);
                 }
+                presentation::render_overlays(app.state(), frame);
                 layout = Some(measured);
             }) {
                 break Err(error);
@@ -780,6 +779,7 @@ async fn run(
                             .state()
                             .visible_running_resource_shell_session()
                             .and_then(|session| {
+                                if layout.as_ref()?.overlay.is_some() { return None; }
                                 let viewport = layout.as_ref()?.resource_shell?.terminal;
                                 let modes = resource_shell_runtime.input_modes(session.id)?;
                                 Some((

@@ -85,11 +85,7 @@ const RESOURCE_VIEW: &[CommandScope] = &[CommandScope::ResourceView];
 const DETAIL_TABS: &[CommandScope] = &[CommandScope::Details, CommandScope::ConfigurationForm];
 const DETAILS: &[CommandScope] = &[CommandScope::Details];
 /// Every modal scope. A modal replaces the workspace scope while it is open.
-const MODAL: &[CommandScope] = &[
-    CommandScope::Confirmation,
-    CommandScope::CommandFailure,
-    CommandScope::HelpOverlay,
-];
+const MODAL: &[CommandScope] = &[CommandScope::Confirmation, CommandScope::CommandFailure];
 
 /// Defaults follow lazydocker wherever an equivalent Command exists.
 pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
@@ -150,17 +146,17 @@ pub(super) const BUILTIN_COMMANDS: &[CommandDefinition] = &[
         default_keys: &["q"],
     },
     CommandDefinition {
+        // Keep the existing configuration ID when replacing Help with the palette.
         id: "app_help",
-        description: "Help",
-        command: Command::ToggleHelp,
+        description: "Commands",
+        command: Command::ToggleCommandPalette,
         scopes: &[
             CommandScope::ProviderSelector,
             CommandScope::ResourceView,
             CommandScope::Details,
-            CommandScope::HelpOverlay,
             CommandScope::ConfigurationForm,
         ],
-        default_keys: &["?"],
+        default_keys: &[":", "?"],
     },
     CommandDefinition {
         id: "app_refresh",

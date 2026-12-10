@@ -348,7 +348,7 @@ fn the_footer_uses_plain_keys_lowercase_descriptions_and_the_configured_help_key
     let screen = render_to_text(app.state(), 100, 24);
     let footer = screen.lines().last().unwrap();
     assert!(footer.contains("q quit"), "{footer}");
-    assert!(footer.ends_with("f1 help"), "{footer}");
+    assert!(footer.ends_with("f1 command"), "{footer}");
     assert!(!footer.contains(": command"), "{footer}");
     assert!(!footer.contains("?"), "{footer}");
 }

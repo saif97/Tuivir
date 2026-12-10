@@ -34,8 +34,8 @@ pub struct ResourceShellCell {
 }
 
 use super::screen_layout::{
-    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, confirmation_area,
-    detail_tabs, detail_view_label, help_overlay_area, provider_metadata_label,
+    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, command_palette_area,
+    confirmation_area, detail_tabs, detail_view_label, provider_metadata_label,
     provider_selector_label, provider_workspace_label,
 };
 
@@ -61,6 +61,12 @@ pub fn render(state: &AppState, frame: &mut Frame<'_>) {
 /// The host measures once per frame and keeps that layout for mouse routing, so
 /// what the user clicks is what they see.
 pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
+    render_base_with_layout(state, frame, layout);
+    render_overlays(state, frame);
+}
+
+/// Draw the shell before live terminal cells and modal surfaces are composed.
+pub fn render_base_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &ScreenLayout) {
     let theme = state.theme;
     frame.render_widget(Block::default().style(theme.surface()), frame.area());
     if let (Some(session), Some(shell)) = (
@@ -77,7 +83,6 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             );
         }
         render_resource_shell_state(Some(session), frame, shell.terminal);
-        render_confirmation(state, frame);
         return;
     }
     render_provider_bar(state, frame, layout);
@@ -130,25 +135,12 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
             layout.configuration.as_ref(),
         );
     }
+}
 
-    if let (Some(help), Some(area)) = (&state.help_overlay, help_overlay_area(state, frame.area()))
-    {
-        let lines = help
-            .entries
-            .iter()
-            .map(|entry| Line::from(format!("{}  {}", entry.key, entry.description)))
-            .collect::<Vec<_>>();
-        frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new(lines).block(modal_block(
-                theme,
-                format!(" Commands for {} ", help.target),
-                ThemeRole::Primary,
-            )),
-            area,
-        );
-    }
-
+/// Draw modal surfaces after the host has painted any live terminal cells.
+pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
+    let theme = state.theme;
+    render_command_palette(state, frame);
     if let (Some(error), Some(area)) = (
         &state.command_error,
         command_error_area(state, frame.area()),
@@ -166,6 +158,116 @@ pub fn render_with_layout(state: &AppState, frame: &mut Frame<'_>, layout: &Scre
     }
 
     render_confirmation(state, frame);
+}
+
+fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
+    let theme = state.theme;
+    if let (Some(palette), Some(area)) = (
+        &state.command_palette,
+        command_palette_area(state, frame.area()),
+    ) {
+        let screen = frame.area();
+        frame.buffer_mut().set_style(
+            screen,
+            theme.style(ThemeRole::Muted).add_modifier(Modifier::DIM),
+        );
+        frame.render_widget(Clear, area);
+        frame.render_widget(
+            Paragraph::new("")
+                .style(theme.surface().remove_modifier(Modifier::DIM))
+                .block(modal_block(
+                    theme,
+                    format!(" Commands for {} ", palette.target),
+                    ThemeRole::Primary,
+                )),
+            area,
+        );
+        let inner = area.inner(ratatui::layout::Margin::new(1, 1));
+        if inner.height > 0 {
+            frame.render_widget(
+                Paragraph::new(format!(
+                    ": {}  {}/{}",
+                    palette.query,
+                    palette.entries.len(),
+                    palette.total
+                )),
+                Rect::new(inner.x, inner.y, inner.width, 1),
+            );
+        }
+        let rows = inner.height.saturating_sub(2) as usize;
+        let start = palette.selected.saturating_sub(rows.saturating_sub(1));
+        for (offset, (index, entry)) in palette
+            .entries
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(rows)
+            .enumerate()
+        {
+            let mut spans = vec![
+                Span::styled(entry.key.clone(), theme.chip(ThemeRole::Border)),
+                Span::raw("  "),
+            ];
+            spans.extend(
+                entry
+                    .description
+                    .chars()
+                    .enumerate()
+                    .map(|(index, character)| {
+                        Span::styled(
+                            character.to_string(),
+                            if entry.matched_description.contains(&index) {
+                                theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+                            } else {
+                                theme.style(ThemeRole::Text)
+                            },
+                        )
+                    }),
+            );
+            if !palette.query.is_empty() && entry.matched_description.is_empty() {
+                spans.push(Span::raw(" · "));
+                spans.extend(entry.id.chars().enumerate().map(|(index, character)| {
+                    Span::styled(
+                        character.to_string(),
+                        theme.style(if entry.matched_id.contains(&index) {
+                            ThemeRole::Primary
+                        } else {
+                            ThemeRole::Muted
+                        }),
+                    )
+                }));
+            }
+            spans.push(Span::styled(
+                format!(
+                    "  · {}{}",
+                    entry.scope_label,
+                    if entry.recent { " · Recent" } else { "" }
+                ),
+                theme.style(ThemeRole::Muted),
+            ));
+            frame.render_widget(
+                Paragraph::new(Line::from(spans)).style(if index == palette.selected {
+                    theme.selection(true)
+                } else {
+                    theme.surface()
+                }),
+                Rect::new(inner.x, inner.y + 1 + offset as u16, inner.width, 1),
+            );
+        }
+        if palette.entries.is_empty() && inner.height > 2 {
+            frame.render_widget(
+                Paragraph::new("No matching Commands").style(theme.style(ThemeRole::Muted)),
+                Rect::new(inner.x, inner.y + 1, inner.width, 1),
+            );
+        }
+        if inner.height > 1 {
+            frame.render_widget(
+                Paragraph::new("↵ run · ⇥ complete · esc close")
+                    .style(theme.style(ThemeRole::Muted)),
+                Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
+            );
+        }
+    }
 }
 
 fn shell_prefix_hint(prefix: crate::application::Key) -> String {
@@ -341,7 +443,7 @@ fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         .help
         .as_ref()
         .map_or(0, |key| {
-            super::screen_layout::label_width(key).saturating_add(5)
+            super::screen_layout::label_width(key).saturating_add(8)
         })
         .min(area.width);
     let hints_area = Rect::new(
@@ -372,7 +474,7 @@ fn render_command_bar(state: &AppState, frame: &mut Frame<'_>, area: Rect) {
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(key.as_str(), theme.style(ThemeRole::Primary)),
-                Span::raw(" help"),
+                Span::raw(" command"),
             ]))
             .alignment(Alignment::Right),
             help_area,

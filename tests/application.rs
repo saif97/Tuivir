@@ -990,7 +990,7 @@ fn a_running_resource_command_marks_its_resource_without_replacing_the_command_b
         "rendered screen:\n{screen}"
     );
     assert!(screen.contains("r restart"), "rendered screen:\n{screen}");
-    assert!(screen.contains("? help"), "rendered screen:\n{screen}");
+    assert!(screen.contains(": command"), "rendered screen:\n{screen}");
 }
 
 #[test]
@@ -1184,7 +1184,7 @@ fn switching_providers_invalidates_a_refresh_but_not_a_running_resource_command(
         current_screen,
         "a stale refresh snapshot does not disturb the Active Workspace"
     );
-    assert!(current_screen.contains("? help"));
+    assert!(current_screen.contains(": command"));
 
     app.invoke(Command::PreviousWorkspace);
     let docker_screen = render_to_text(app.state(), 160, 24);
@@ -1342,7 +1342,7 @@ fn help_offers_a_shell_only_while_the_resource_can_host_one() {
 }
 
 #[test]
-fn question_mark_closes_the_help_overlay_when_it_is_already_open() {
+fn escape_closes_the_command_palette() {
     let mut app = App::new();
     ready_workspace(
         &mut app,
@@ -1354,10 +1354,7 @@ fn question_mark_closes_the_help_overlay_when_it_is_already_open() {
         &mut app,
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
-    let (_, requests) = handle_key(
-        &mut app,
-        KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
-    );
+    let (_, requests) = handle_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
 
     assert!(requests.is_empty());
     let screen = render_to_text(app.state(), 100, 24);
@@ -2008,7 +2005,7 @@ fn help_and_failures_are_raised_semantic_surfaces() {
         Color::Rgb(137, 180, 250)
     );
     assert_eq!(
-        background_of(help.state(), 100, 24, "d  Delete"),
+        background_of(help.state(), 100, 24, "Delete"),
         Color::Rgb(30, 30, 46)
     );
 
@@ -4021,10 +4018,9 @@ fn configured_fast_navigation_keys_replace_the_capital_defaults() {
     }
 }
 
-/// An empty key list is how a user turns a Command off, so the jump stops
-/// happening and stops being advertised.
+/// An empty key list disables direct keys while preserving palette access.
 #[test]
-fn unbound_fast_navigation_neither_moves_the_selection_nor_appears_in_help() {
+fn unbound_fast_navigation_remains_available_in_the_palette() {
     let registry = CommandRegistry::effective(&[
         ("selection_next_fast".to_owned(), vec![]),
         ("selection_previous_fast".to_owned(), vec![]),
@@ -4054,12 +4050,12 @@ fn unbound_fast_navigation_neither_moves_the_selection_nor_appears_in_help() {
     );
     let help = render_to_text(app.state(), 100, 24);
     assert!(
-        !help.contains("Select five ahead"),
-        "an unbound Command is not a control the user has:\n{help}"
+        help.contains("Select five ahead"),
+        "an unbound Command stays available in the palette:\n{help}"
     );
     assert!(
-        !help.contains("Select five back"),
-        "an unbound Command is not a control the user has:\n{help}"
+        help.contains("Select five back"),
+        "an unbound Command stays available in the palette:\n{help}"
     );
 }
 
@@ -4204,10 +4200,7 @@ fn one_override_changes_dispatch_help_and_the_inline_hint_together() {
     assert!(!help.contains("r  Restart"), "rendered:\n{help}");
 
     // Close help so the workspace scope is active, then dispatch the new key.
-    handle_key(
-        &mut app,
-        KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
-    );
+    handle_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     let (_, requests) = handle_key(
         &mut app,
         KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE),
@@ -4408,4 +4401,307 @@ fn the_pane_boundary_survives_provider_workspace_navigation() {
     app.invoke(Command::PreviousWorkspace);
 
     assert_eq!(app.state().pane_boundary.resources_percent(), chosen);
+}
+
+#[test]
+fn command_palette_opens_from_empty_panels_and_provider_selector() {
+    let mut app = App::new();
+    for opener in [':', '?'] {
+        let command = app
+            .resolve_command(Key::character(opener))
+            .expect("palette key");
+        app.invoke(command);
+        assert!(app.state().command_palette.is_some());
+        let cancel = app.resolve_command(Key::parse("esc").unwrap()).unwrap();
+        app.invoke(cancel);
+    }
+    app.invoke(Command::FocusProviders);
+    app.invoke(app.resolve_command(Key::character(':')).unwrap());
+    let palette = app.state().command_palette.as_ref().unwrap();
+    assert!(
+        palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == Command::Refresh)
+    );
+    assert!(
+        !palette
+            .entries
+            .iter()
+            .any(|entry| matches!(entry.command, Command::Resource(_)))
+    );
+}
+
+fn palette_type(app: &mut App, text: &str) {
+    for character in text.chars() {
+        let command = app
+            .resolve_command(Key::character(character))
+            .expect("palette owns text");
+        app.invoke(command);
+    }
+}
+
+#[test]
+fn palette_fuzzy_searches_descriptions_and_ids_and_completes_selection() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "rST");
+    let palette = app.state().command_palette.as_ref().unwrap();
+    assert_eq!(
+        palette.entries[0].command,
+        Command::Resource(ResourceCommand::Restart)
+    );
+    assert_eq!(palette.entries[0].matched_description, vec![0, 2, 3]);
+    app.invoke(app.resolve_command(Key::parse("tab").unwrap()).unwrap());
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().query,
+        "Restart"
+    );
+    app.invoke(app.resolve_command(Key::parse("esc").unwrap()).unwrap());
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "RESOURCE_STOP");
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().entries[0].id,
+        "resource_stop"
+    );
+    palette_type(&mut app, "zzzz");
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+}
+
+#[test]
+fn palette_runs_unbound_commands_through_existing_confirmation() {
+    let registry = CommandRegistry::effective(&[("resource_delete".into(), vec![])]).unwrap();
+    let mut app = App::with_registry(registry);
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "delete");
+    let entry = &app.state().command_palette.as_ref().unwrap().entries[0];
+    assert!(entry.key.is_empty());
+    let requests = app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+    assert!(requests.is_empty());
+    assert!(app.state().command_palette.is_none());
+    assert!(app.state().confirmation.is_some());
+}
+
+#[test]
+fn palette_remembers_five_distinct_available_commands_for_this_run() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    for query in [
+        "refresh",
+        "widen details",
+        "widen resource",
+        "select five ahead",
+        "select five back",
+        "refresh",
+    ] {
+        app.invoke(Command::ToggleCommandPalette);
+        palette_type(&mut app, query);
+        app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+    }
+    app.invoke(Command::ToggleCommandPalette);
+    let palette = app.state().command_palette.as_ref().unwrap();
+    let recent = palette
+        .entries
+        .iter()
+        .filter(|entry| entry.recent)
+        .collect::<Vec<_>>();
+    assert_eq!(recent.len(), 5);
+    assert_eq!(palette.entries[0].command, Command::Refresh);
+    app.invoke(Command::Cancel);
+    app.invoke(Command::FocusDetails);
+    app.invoke(Command::ToggleCommandPalette);
+    assert!(
+        !app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|entry| entry.recent
+                && matches!(
+                    entry.command,
+                    Command::SelectNextFast | Command::SelectPreviousFast
+                ))
+    );
+    assert!(App::new().state().command_palette.is_none());
+}
+
+#[test]
+fn palette_renders_search_count_highlights_and_keeps_selection_visible() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "restart");
+    let screen = render_to_text(app.state(), 100, 24);
+    assert!(screen.contains("1/"), "{screen}");
+    assert!(screen.contains("↵ run"), "{screen}");
+    assert_eq!(
+        foreground_of(app.state(), 100, 24, "Restart"),
+        Color::Rgb(137, 180, 250)
+    );
+    app.invoke(Command::Cancel);
+    app.invoke(Command::ToggleCommandPalette);
+    let length = app.state().command_palette.as_ref().unwrap().entries.len();
+    for _ in 0..length {
+        app.invoke(app.resolve_command(Key::parse("down").unwrap()).unwrap());
+    }
+    let last = &app.state().command_palette.as_ref().unwrap().entries[length - 1].description;
+    assert!(render_to_text(app.state(), 100, 24).contains(last));
+    for (width, height) in [(1, 1), (8, 3), (30, 10), (80, 24)] {
+        render_to_text(app.state(), width, height);
+    }
+}
+
+#[test]
+fn palette_can_copy_the_existing_details_selection() {
+    let mut app = App::new();
+    let initial = refresh_request(app.update(docker_discovery().into_event()));
+    app.update(refresh_completed(
+        initial,
+        Ok(snapshot(&[("container-a", "api", "nginx:1.27")])),
+    ));
+    let details = first_provider_detail(&mut app);
+    app.update(details_completed(
+        details,
+        Ok(ResourceDetails::from_lines(["hello", "world"])),
+    ));
+
+    app.invoke(Command::BeginDetailsSelection {
+        point: tuivir::application::DetailSelectionPoint::Text { line: 0, column: 1 },
+    });
+    app.invoke(Command::ExtendDetailsSelection {
+        point: tuivir::application::DetailSelectionPoint::Text { line: 1, column: 3 },
+        scroll: 0,
+    });
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "copy");
+    app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap());
+
+    assert_eq!(
+        app.take_pending_details_copy(),
+        Some("ello\nwor".to_owned())
+    );
+}
+
+#[test]
+fn palette_hides_commands_that_become_unavailable_while_searching() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "resource_stop");
+    assert_eq!(
+        app.state().command_palette.as_ref().unwrap().entries[0].id,
+        "resource_stop"
+    );
+    let refresh = refresh_request(app.update(AppEvent::RefreshTimerElapsed));
+    app.update(refresh_completed(
+        refresh,
+        Ok(stopped_snapshot(&[("container-a", "api", "nginx:1.27")])),
+    ));
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    assert!(
+        app.invoke(app.resolve_command(Key::parse("enter").unwrap()).unwrap())
+            .is_empty()
+    );
+    assert!(app.state().command_palette.is_some());
+}
+
+#[test]
+fn palette_closes_when_refresh_changes_the_selected_resource() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx"), ("b", "worker", "nginx")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "stop");
+    let refresh = refresh_request(app.update(AppEvent::RefreshTimerElapsed));
+    app.update(refresh_completed(
+        refresh,
+        Ok(snapshot(&[("b", "worker", "nginx")])),
+    ));
+    assert!(app.state().command_palette.is_none());
+}
+
+#[test]
+fn asynchronous_command_failure_takes_keyboard_ownership_from_the_palette() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx")]),
+    );
+    let restart = command_request(app.invoke(Command::Resource(ResourceCommand::Restart)));
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "quit");
+    app.update(command_completed(
+        restart,
+        Err(WorkspaceError::new("denied")),
+    ));
+    assert!(app.state().command_error.is_some());
+    assert!(app.state().command_palette.is_none());
+    assert_eq!(
+        app.resolve_command(Key::parse("enter").unwrap()),
+        Some(Command::Confirm)
+    );
+    app.invoke(Command::Confirm);
+    assert!(!app.quit_is_ready());
+}
+
+#[test]
+fn palette_omits_copy_without_selected_details_text() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("a", "api", "nginx")]),
+    );
+    app.invoke(Command::FocusDetails);
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "details_copy");
+    assert!(
+        app.state()
+            .command_palette
+            .as_ref()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
 }

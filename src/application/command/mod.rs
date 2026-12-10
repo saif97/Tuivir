@@ -50,7 +50,9 @@ pub enum Command {
     ClearConfigurationField,
     FinishConfigurationField,
     Quit,
-    ToggleHelp,
+    ToggleCommandPalette,
+    /// Input owned by the open Command palette.
+    PaletteKey(Key),
     /// Refreshes the Active Workspace now rather than waiting for the clock.
     Refresh,
     FocusProviders,
@@ -161,7 +163,7 @@ pub enum CommandScope {
     /// A failed Resource Command is being reported.
     CommandFailure,
     /// The contextual help overlay is open.
-    HelpOverlay,
+    CommandPalette,
 }
 
 /// One Command with the keys that are actually bound to it.
@@ -363,12 +365,18 @@ impl CommandRegistry {
     ///
     /// Unbound Commands are omitted: they are not controls the user has.
     pub fn in_scope(&self, scope: CommandScope) -> impl Iterator<Item = &EffectiveCommand> {
+        self.all_in_scope(scope)
+            .filter(|command| !command.keys.is_empty())
+    }
+
+    /// All registered Commands in a structural scope, including unbound ones.
+    pub fn all_in_scope(&self, scope: CommandScope) -> impl Iterator<Item = &EffectiveCommand> {
         self.commands.iter().filter(move |command| {
             command.scopes.iter().any(|registered| {
                 registered == &scope
                     || (*registered == CommandScope::ResourceView
                         && matches!(scope, CommandScope::ResourcePanel(_)))
-            }) && !command.keys.is_empty()
+            })
         })
     }
 
