@@ -460,3 +460,21 @@ fn picker_shows_the_end_of_a_long_provider_error() {
     let text = tuivir::presentation::render_to_text(app.state(), 100, 30);
     assert!(text.contains("END"), "{text}");
 }
+
+#[test]
+fn moving_past_the_last_account_without_input_keeps_it_selected() {
+    let mut app = app_with_shell(true);
+    let requests = app.invoke(Command::OpenShell);
+    app.update(discovered(
+        requests,
+        Ok(Some(vec!["root".into(), "worker".into()])),
+    ));
+    for _ in 0..3 {
+        app.invoke(Command::NextShellUser);
+    }
+    let requests = app.invoke(Command::Confirm);
+    verified(
+        requests,
+        Ok(ResourceShellProcess::new("fixture", &["as-worker"])),
+    );
+}

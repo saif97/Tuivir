@@ -104,10 +104,13 @@ impl App {
         else {
             return;
         };
-        let count = picker.candidates().len();
-        // The last row always permits the literal input, even if enumeration
-        // has partial matches. Directory-service enumeration can be incomplete.
-        picker.selected = (picker.selected as isize + delta).clamp(0, count as isize) as usize;
+        // A trailing row offers the typed input, even if enumeration has
+        // partial matches. Directory-service enumeration can be incomplete.
+        let last = picker
+            .candidates()
+            .len()
+            .saturating_sub(usize::from(picker.input.is_empty()));
+        picker.selected = (picker.selected as isize + delta).clamp(0, last as isize) as usize;
     }
 }
 
