@@ -1105,7 +1105,7 @@ fn clicking_a_resource_row_selects_it_without_loading_hidden_details() {
         "clicking a Resource focuses the Panel holding it"
     );
     assert!(requests.is_empty(), "unexpected requests: {requests:?}");
-    assert!(render_to_text(app.state(), 80, 24).contains("[ Overview ]"));
+    assert!(render_to_text(app.state(), 80, 24).contains("Overview"));
 }
 
 #[test]
@@ -1186,7 +1186,8 @@ fn mouse_routing_resolves_each_region_without_a_terminal() {
         workspace: Rect::new(0, 1, 80, 22),
         status: Rect::new(0, 23, 80, 0),
         provider_selector: Rect::new(0, 0, 2, 1),
-        active_target: None,
+        active_metadata: None,
+        minimum_size: None,
         provider_workspaces: vec![Rect::new(10, 0, 6, 1), Rect::new(2, 0, 8, 1)],
         panes: Some(WorkspacePanes {
             resources: Rect::new(0, 1, 10, 5),
@@ -1195,6 +1196,10 @@ fn mouse_routing_resolves_each_region_without_a_terminal() {
             details: Rect::new(10, 1, 20, 5),
             detail_content: Rect::new(11, 3, 18, 2),
             detail_views: vec![Rect::new(12, 2, 8, 1)],
+            detail_title: Rect::default(),
+            detail_state: Rect::default(),
+            detail_meta: Rect::default(),
+            detail_tabs_collapsed: false,
             pane_boundary: Rect::new(9, 1, 2, 5),
         }),
         overlay: None,
@@ -1262,7 +1267,8 @@ fn mouse_detail_click_focuses_details_without_live_terminal() {
         workspace: Rect::new(0, 1, 80, 22),
         status: Rect::new(0, 23, 80, 0),
         provider_selector: Rect::new(0, 0, 0, 0),
-        active_target: None,
+        active_metadata: None,
+        minimum_size: None,
         provider_workspaces: Vec::new(),
         panes: Some(WorkspacePanes {
             resources: Rect::new(0, 1, 0, 0),
@@ -1271,6 +1277,10 @@ fn mouse_detail_click_focuses_details_without_live_terminal() {
             details: Rect::new(0, 1, 0, 0),
             detail_content: Rect::default(),
             detail_views: vec![Rect::new(0, 0, 8, 1)],
+            detail_title: Rect::default(),
+            detail_state: Rect::default(),
+            detail_meta: Rect::default(),
+            detail_tabs_collapsed: false,
             pane_boundary: Rect::new(0, 1, 0, 0),
         }),
         overlay: None,
@@ -1337,7 +1347,7 @@ fn shell_account_picker_is_rendered_above_live_terminal_output() {
                 ratatui::widgets::Paragraph::new("terminal output"),
                 frame.area(),
             );
-            tuivir::presentation::render_resource_shell_overlays(app.state(), frame);
+            tuivir::presentation::render_overlays(app.state(), frame);
         })
         .unwrap();
     let screen: String = terminal
@@ -1447,4 +1457,30 @@ async fn an_incus_interactive_exec_failure_is_reported_after_a_successful_check(
         "a real shell exit discards the launch trap"
     );
     runtime.stop(session_id);
+}
+
+#[test]
+fn palette_claims_input_before_a_visible_resource_shell() {
+    let mut app = app_on_a_loaded_workspace();
+    app.invoke(Command::OpenShell);
+    let session_id = app.state().resource_shell_sessions[0].id;
+    app.update(AppEvent::ResourceShellStarted { session_id });
+    let mut router = ShellInputRouter::default();
+    for character in [':', '?'] {
+        assert!(
+            matches!(router.route(session_id, KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)),
+            ShellKeyRoute::ToPty(bytes) if bytes == character.to_string().as_bytes())
+        );
+    }
+    app.invoke(Command::ToggleCommandPalette);
+    assert!(
+        app.state()
+            .keyboard_running_resource_shell_session()
+            .is_none()
+    );
+    for code in [KeyCode::Enter, KeyCode::Char('r'), KeyCode::Esc] {
+        assert!(resolve_modal_key_command(&app, KeyEvent::new(code, KeyModifiers::NONE)).is_some());
+    }
+    let layout = ScreenLayout::measure(app.state(), Rect::new(0, 0, 100, 24));
+    assert!(layout.overlay.is_some());
 }

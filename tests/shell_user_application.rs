@@ -261,15 +261,15 @@ fn unsupported_targets_keep_native_shell_without_shell_as_or_saved_override() {
         },
         username: "worker".into(),
     }]);
-    app.invoke(Command::ToggleHelp);
+    app.invoke(Command::ToggleCommandPalette);
     assert!(
         !app.state()
-            .help_overlay
+            .command_palette
             .as_ref()
             .unwrap()
             .entries
             .iter()
-            .any(|e| e.description == "Shell as…")
+            .any(|e| e.command == Command::OpenShellAs)
     );
     app.invoke(Command::Cancel);
     assert!(app.invoke(Command::OpenShellAs).is_empty());

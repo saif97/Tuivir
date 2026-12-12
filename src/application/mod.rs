@@ -8,16 +8,20 @@ mod app;
 mod command;
 mod key;
 mod keybinding;
+mod palette;
 mod pane_boundary;
+pub use palette::{CommandPalette, PaletteEntry};
 mod provider;
 mod resource_shell_controls;
 mod shell;
 mod text_selection;
+mod theme;
+pub use theme::Theme;
 mod workspace;
 pub use text_selection::{DetailSelectionPoint, TextSelection};
 
 pub use app::{
-    App, AppEvent, AppState, Confirmation, FocusedPane, HelpEntry, HelpOverlay, KeyHints,
+    App, AppEvent, AppState, Confirmation, FocusedPane, HelpEntry, KeyHints,
     ResourceCommandInvocation, RunningResourceCommand,
 };
 pub use command::{

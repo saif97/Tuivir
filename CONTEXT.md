@@ -48,6 +48,10 @@ _Avoid_: Resource pane, resource list
 An independently managed storage Resource, such as a Docker volume or an Incus custom storage volume. Storage owned as part of another Resource, a host path mounted into a Docker Sandbox, and a volume snapshot are not Volumes in Tuivir.
 _Avoid_: Disk, mount, instance storage
 
+**Root Disk**:
+The storage a Resource boots from, owned as part of that Resource rather than managed independently, such as a Tart VM's disk or an Incus instance's root disk device. Settings can resize it, but never below its current size where the Provider can only grow it. A Root Disk is not a Volume.
+_Avoid_: Boot volume, instance storage
+
 **Network**:
 An independently managed networking Resource, such as an Apple Container network. A Resource's interface, address, or port mapping is not itself a Network in Tuivir.
 _Avoid_: Interface, address, port mapping

@@ -6,7 +6,14 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::application::{CommandRegistry, KeybindingError, ResourceShellControls};
+use crate::application::{CommandRegistry, KeybindingError, ResourceShellControls, Theme};
+
+/// Startup configuration, validated before the host enters raw mode.
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    pub commands: CommandRegistry,
+    pub theme: Theme,
+}
 
 /// The environment Tuivir consults to discover its configuration file.
 ///
@@ -20,6 +27,10 @@ pub struct Env {
     pub xdg_config_home: Option<PathBuf>,
     /// `$HOME`: the base for the `~/.config` fallback.
     pub home: Option<PathBuf>,
+    /// Terminal colour evidence, read only at startup.
+    pub colour_term: Option<String>,
+    pub term: Option<String>,
+    pub no_color: Option<String>,
 }
 
 impl Env {
@@ -29,6 +40,31 @@ impl Env {
             config_file: std::env::var_os("TUIVIR_CONFIG_FILE").map(PathBuf::from),
             xdg_config_home: std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
             home: std::env::var_os("HOME").map(PathBuf::from),
+            colour_term: std::env::var("COLORTERM").ok(),
+            term: std::env::var("TERM").ok(),
+            no_color: std::env::var_os("NO_COLOR")
+                .map(|value| value.to_string_lossy().into_owned()),
+        }
+    }
+
+    fn effective_theme(&self, configured: Theme) -> Theme {
+        if self
+            .no_color
+            .as_ref()
+            .is_some_and(|value| !value.is_empty())
+        {
+            return Theme::Monochrome;
+        }
+        let true_colour = self.colour_term.as_deref().is_some_and(|value| {
+            value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
+        }) || self
+            .term
+            .as_deref()
+            .is_some_and(|value| value.contains("direct") || value.contains("truecolor"));
+        if configured == Theme::Mocha && !true_colour {
+            Theme::Terminal
+        } else {
+            configured
         }
     }
 }
@@ -115,7 +151,13 @@ impl fmt::Display for LoadError {
 ///
 /// With no explicit file and no discoverable file, Tuivir uses the defaults
 /// and creates nothing.
-pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadError> {
+pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<Config, LoadError> {
+    let mut config = load_file(env, reader)?;
+    config.theme = env.effective_theme(config.theme);
+    Ok(config)
+}
+
+fn load_file(env: &Env, reader: &dyn ReadFile) -> Result<Config, LoadError> {
     // An explicit file always wins and must be absolute; a discovered file is
     // optional, so its absence is not an error.
     let (path, explicit) = match env.config_file.clone() {
@@ -127,7 +169,7 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
         }
         None => match discovered_path(env)? {
             Some(path) => (path, false),
-            None => return Ok(CommandRegistry::builtin()),
+            None => return Ok(Config::default()),
         },
     };
     let contents = match reader.read(&path) {
@@ -138,12 +180,12 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
             }
             // A missing discovered file means compiled defaults, and Tuivir
             // creates nothing and searches no project directory.
-            return Ok(CommandRegistry::builtin());
+            return Ok(Config::default());
         }
         Err(_) => return Err(LoadError::Unreadable { path }),
     };
     if contents.trim().is_empty() {
-        return Ok(CommandRegistry::builtin());
+        return Ok(Config::default());
     }
     let raw: RawConfig = match toml::from_str(&contents) {
         Ok(raw) => raw,
@@ -154,14 +196,19 @@ pub fn load(env: &Env, reader: &dyn ReadFile) -> Result<CommandRegistry, LoadErr
             });
         }
     };
+    let theme = match raw.theme.unwrap_or(RawTheme::Mocha) {
+        RawTheme::Mocha => Theme::Mocha,
+        RawTheme::Terminal => Theme::Terminal,
+    };
     let overrides = raw.into_overrides();
     let registry = CommandRegistry::effective(&overrides.keybindings);
     let shell_controls =
         ResourceShellControls::effective(overrides.shell_prefix, overrides.shell_keybindings);
     match (registry, shell_controls) {
-        (Ok(registry), Ok(shell_controls)) => {
-            Ok(registry.with_resource_shell_controls(shell_controls))
-        }
+        (Ok(registry), Ok(shell_controls)) => Ok(Config {
+            commands: registry.with_resource_shell_controls(shell_controls),
+            theme,
+        }),
         (registry, shell_controls) => {
             let mut errors = registry.err().unwrap_or_default();
             errors.extend(shell_controls.err().unwrap_or_default());
@@ -201,8 +248,16 @@ fn discovered_path(env: &Env) -> Result<Option<PathBuf>, LoadError> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
+    theme: Option<RawTheme>,
     keybindings: Option<BTreeMap<String, Vec<String>>>,
     resource_shell: Option<RawResourceShell>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RawTheme {
+    Mocha,
+    Terminal,
 }
 
 #[derive(Deserialize)]

@@ -1,5 +1,8 @@
 mod shell_users;
-use super::{ConfigurationChange, ConfigurationDraft, ConfigurationReview, ResourceConfiguration};
+use super::{
+    CommandPalette, ConfigurationChange, ConfigurationDraft, ConfigurationReview, Named,
+    PaletteEntry, ResourceConfiguration,
+};
 use std::collections::HashMap;
 
 use super::workspace::{DetailCompletion, ProviderWorkspaceState};
@@ -121,6 +124,7 @@ fn operation_failure(
 pub struct AppState {
     pub default_shell_users: Vec<super::DefaultShellUser>,
     pub shell_user_picker: Option<super::ShellUserPicker>,
+    pub theme: super::Theme,
     pub configuration_drafts: HashMap<(ProviderId, ResourceTarget), ConfigurationDraft>,
     pub providers: Vec<ProviderWorkspaceState>,
     pub focused_pane: FocusedPane,
@@ -134,7 +138,7 @@ pub struct AppState {
     /// One share for the whole run, so moving between Provider Workspaces finds
     /// the Panes the size the user left them.
     pub pane_boundary: PaneBoundary,
-    pub help_overlay: Option<HelpOverlay>,
+    pub command_palette: Option<CommandPalette>,
     pub confirmation: Option<Confirmation>,
     pub command_error: Option<String>,
     /// Stable Resource Shell Session identities and user-visible lifecycles.
@@ -161,13 +165,23 @@ pub struct AppState {
     /// hint is omitted.
     pub hints: KeyHints,
     /// A compact, scope-correct subset of Commands shown at the bottom of the
-    /// screen. The help overlay remains the complete reference.
+    /// screen. The Command palette remains the complete reference.
     pub command_bar: Vec<HelpEntry>,
     #[doc(hidden)]
     pub pending_details_copy: Option<String>,
 }
 
 impl AppState {
+    fn selected_details_text(&self) -> Option<String> {
+        if self.configuration_selected() {
+            self.selected_configuration()
+                .and_then(ConfigurationDraft::selected_value_text)
+        } else {
+            self.active_workspace()
+                .and_then(ProviderWorkspaceState::selected_detail_text)
+        }
+    }
+
     pub fn selected_configuration(&self) -> Option<&ConfigurationDraft> {
         let workspace = self.active_workspace()?;
         let target = workspace.selected_resource_target()?;
@@ -218,7 +232,7 @@ impl AppState {
         self.shell_user_picker.is_some()
             || self.confirmation.is_some()
             || self.command_error.is_some()
-            || self.help_overlay.is_some()
+            || self.command_palette.is_some()
     }
 
     /// The running visible session that owns keyboard input. A Shell Detail
@@ -281,6 +295,7 @@ impl AppState {
 /// First effective bindings projected for inline display.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyHints {
+    pub help: Option<String>,
     pub confirm: Option<String>,
     pub cancel: Option<String>,
     pub copy_details: Option<String>,
@@ -308,6 +323,9 @@ impl KeyHints {
                 })
         };
         Self {
+            help: registry
+                .first_key(Command::ToggleCommandPalette)
+                .map(|key| key.to_string()),
             confirm: confirmation_keys(Command::Confirm),
             cancel: confirmation_keys(Command::Cancel),
             copy_details: registry
@@ -357,12 +375,6 @@ pub struct HelpEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HelpOverlay {
-    pub target: String,
-    pub entries: Vec<HelpEntry>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResourceCommandInvocation {
     pub provider_id: ProviderId,
     pub provider_name: String,
@@ -406,6 +418,7 @@ pub struct App {
     next_resource_shell_session_id: u64,
     pending_resource_shell_effects: Vec<ResourceShellEffect>,
     quit_is_ready: bool,
+    recent_commands: Vec<Command>,
 }
 
 impl Default for App {
@@ -450,7 +463,12 @@ impl App {
             quit_is_ready: false,
             pending_shell_verification: None,
             pending_shell_user_save: false,
+            recent_commands: Vec::new(),
         }
+    }
+
+    pub fn set_theme(&mut self, theme: super::Theme) {
+        self.state.theme = theme;
     }
 
     pub fn state(&self) -> &AppState {
@@ -481,6 +499,7 @@ impl App {
     pub fn update(&mut self, event: AppEvent) -> Vec<ProviderRequest> {
         let mut requests = self.apply(event);
         requests.extend(self.sync_details());
+        self.refresh_palette();
         self.update_command_bar();
         requests
     }
@@ -604,8 +623,8 @@ impl App {
             CommandScope::ShellUserPicker
         } else if self.state.command_error.is_some() {
             CommandScope::CommandFailure
-        } else if self.state.help_overlay.is_some() {
-            CommandScope::HelpOverlay
+        } else if self.state.command_palette.is_some() {
+            CommandScope::CommandPalette
         } else if self.state.configuration_selected()
             && self.state.focused_pane == FocusedPane::Details
         {
@@ -642,6 +661,9 @@ impl App {
                 .commands
                 .resolve(CommandScope::ShellUserPicker, key)
                 .or(Some(Command::ShellUserCharacter(character)));
+        }
+        if self.state.command_palette.is_some() {
+            return Some(Command::PaletteKey(key));
         }
         if self.active_scope() == CommandScope::ConfigurationInput
             && let Some(character) = key.text_character()
@@ -694,6 +716,7 @@ impl App {
     pub fn invoke(&mut self, command: Command) -> Vec<ProviderRequest> {
         let mut requests = self.dispatch(command);
         requests.extend(self.sync_details());
+        self.refresh_palette();
         self.update_command_bar();
         requests
     }
@@ -722,6 +745,10 @@ impl App {
     }
 
     fn update_command_bar(&mut self) {
+        if self.state.command_palette.is_some() {
+            self.state.command_bar.clear();
+            return;
+        }
         let scope = self.active_scope();
         let resource = self
             .state
@@ -737,7 +764,7 @@ impl App {
                     _ => true,
                 })
                 .filter(|entry| self.configuration_command_available(entry.command))
-                .filter(|entry| entry.command != Command::ToggleHelp)
+                .filter(|entry| entry.command != Command::ToggleCommandPalette)
                 .collect::<Vec<_>>();
         self.state.command_bar = commands
             .iter()
@@ -809,6 +836,8 @@ impl App {
         if !matches!(
             command,
             Command::CopyDetails
+                | Command::ToggleCommandPalette
+                | Command::PaletteKey(_)
                 | Command::ClearDetailsSelection
                 | Command::BeginDetailsSelection { .. }
                 | Command::ExtendDetailsSelection { .. }
@@ -921,9 +950,34 @@ impl App {
                 }
                 Vec::new()
             }
+            Command::PaletteKey(key) => {
+                if key == Key::named(Named::Enter) {
+                    self.refresh_palette();
+                    let selected = self
+                        .state
+                        .command_palette
+                        .as_ref()
+                        .and_then(|palette| palette.entries.get(palette.selected))
+                        .map(|entry| entry.command);
+                    if let Some(command) = selected {
+                        self.state.command_palette = None;
+                        self.recent_commands.retain(|recent| *recent != command);
+                        self.recent_commands.insert(0, command);
+                        self.recent_commands.truncate(5);
+                        return self.dispatch(command);
+                    }
+                    return Vec::new();
+                }
+                if key == Key::named(Named::Esc) {
+                    self.state.command_palette = None;
+                } else if let Some(palette) = &mut self.state.command_palette {
+                    palette.edit(key);
+                }
+                Vec::new()
+            }
             Command::Quit => self.request_quit(),
-            Command::ToggleHelp => {
-                self.toggle_help();
+            Command::ToggleCommandPalette => {
+                self.toggle_command_palette();
                 Vec::new()
             }
             Command::Refresh => {
@@ -1011,15 +1065,7 @@ impl App {
                 Vec::new()
             }
             Command::CopyDetails => {
-                self.state.pending_details_copy = if self.state.configuration_selected() {
-                    self.state
-                        .selected_configuration()
-                        .and_then(ConfigurationDraft::selected_value_text)
-                } else {
-                    self.state
-                        .active_workspace()
-                        .and_then(ProviderWorkspaceState::selected_detail_text)
-                };
+                self.state.pending_details_copy = self.state.selected_details_text();
                 Vec::new()
             }
             Command::BeginDetailsSelection { point } => {
@@ -1228,8 +1274,8 @@ impl App {
             self.pending_shell_verification = None;
         } else if self.state.command_error.is_some() {
             self.state.command_error = None;
-        } else if self.state.help_overlay.is_some() {
-            self.state.help_overlay = None;
+        } else if self.state.command_palette.is_some() {
+            self.state.command_palette = None;
         }
     }
 
@@ -1726,54 +1772,132 @@ impl App {
         }
     }
 
-    fn toggle_help(&mut self) {
-        if self.state.help_overlay.take().is_some() {
+    fn toggle_command_palette(&mut self) {
+        if self.state.command_palette.take().is_some() {
             return;
         }
-        let scope = match &self.state.focused_pane {
-            FocusedPane::Resources => CommandScope::ResourceView,
-            FocusedPane::Details => self.active_scope(),
-            FocusedPane::Providers => return,
-        };
-        let Some(resource) = self.selected_resource() else {
+        let scope = self.active_scope();
+        let target = self
+            .selected_resource()
+            .map(|resource| resource.name.clone())
+            .or_else(|| {
+                self.state
+                    .active_workspace()
+                    .map(|workspace| workspace.name().to_owned())
+            })
+            .unwrap_or_else(|| "Tuivir".to_owned());
+        self.state.command_palette = Some(CommandPalette {
+            provider_id: self
+                .state
+                .active_workspace()
+                .map(|workspace| workspace.id().clone()),
+            resource_target: self
+                .state
+                .active_workspace()
+                .and_then(ProviderWorkspaceState::selected_resource_target),
+            target,
+            scope,
+            query: String::new(),
+            selected: 0,
+            total: 0,
+            entries: Vec::new(),
+        });
+    }
+
+    fn refresh_palette(&mut self) {
+        let Some(mut palette) = self.state.command_palette.take() else {
             return;
         };
-        let target = resource.name.clone();
-        let available_commands = resource.available_commands;
-        let offers_a_shell = resource.shell.is_some();
-        let panel_count = self
-            .state
-            .active_workspace()
-            .and_then(ProviderWorkspaceState::resource_panel_count)
-            .unwrap_or(0);
-        self.state.help_overlay = Some(HelpOverlay {
-            target,
-            entries: self
-                .commands
-                .in_scope(scope)
-                .filter(|registered| self.configuration_command_available(registered.command))
-                .filter(|registered| {
-                    !matches!(
-                        registered.command,
-                        Command::FocusResourcePanel(index) if index >= panel_count
-                    )
-                })
-                .filter(|registered| match registered.command {
-                    Command::Resource(command) => available_commands.contains(&command),
-                    Command::OpenShell | Command::OpenShellInDetails => offers_a_shell,
-                    Command::OpenShellAs => self.shell_user_selection_supported(),
-                    _ => true,
-                })
-                .map(|registered| HelpEntry {
-                    key: registered
-                        .keys
-                        .first()
-                        .expect("a Command in scope is bound")
-                        .to_string(),
-                    description: registered.description.to_owned(),
-                })
-                .collect(),
-        });
+        if palette.scope != self.active_scope() {
+            return;
+        }
+        if palette.provider_id
+            != self
+                .state
+                .active_workspace()
+                .map(|workspace| workspace.id().clone())
+            || palette.resource_target
+                != self
+                    .state
+                    .active_workspace()
+                    .and_then(ProviderWorkspaceState::selected_resource_target)
+        {
+            return;
+        }
+        let entries = self
+            .commands
+            .all_in_scope(palette.scope)
+            .filter(|entry| self.palette_command_available(entry.command))
+            .map(|entry| PaletteEntry {
+                id: entry.id,
+                recent: false,
+                command: entry.command,
+                key: entry
+                    .keys
+                    .first()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                description: entry.description.to_owned(),
+                scope_label: match entry.command {
+                    Command::Resource(_)
+                    | Command::OpenShell
+                    | Command::OpenShellInDetails
+                    | Command::OpenShellAs
+                    | Command::StartResourceShell => palette.target.clone(),
+                    _ => self
+                        .state
+                        .active_workspace()
+                        .map(|workspace| workspace.name().to_owned())
+                        .unwrap_or_else(|| "Tuivir".to_owned()),
+                },
+                matched_description: Vec::new(),
+                matched_id: Vec::new(),
+            })
+            .collect();
+        palette.search(entries);
+        if palette.query.is_empty() {
+            for entry in &mut palette.entries {
+                entry.recent = self.recent_commands.contains(&entry.command);
+            }
+            palette.entries.sort_by_key(|entry| {
+                self.recent_commands
+                    .iter()
+                    .position(|command| *command == entry.command)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        self.state.command_palette = Some(palette);
+    }
+
+    fn palette_command_available(&self, command: Command) -> bool {
+        if !self.configuration_command_available(command) {
+            return false;
+        }
+        match command {
+            Command::ToggleCommandPalette => false,
+            Command::CopyDetails => self.state.selected_details_text().is_some(),
+            Command::FocusResourcePanel(index) => self
+                .state
+                .active_workspace()
+                .and_then(ProviderWorkspaceState::resource_panel_count)
+                .is_some_and(|count| index < count),
+            Command::Resource(command) => self
+                .selected_resource()
+                .is_some_and(|resource| resource.available_commands.contains(&command)),
+            Command::OpenShell | Command::OpenShellInDetails => self
+                .selected_resource()
+                .is_some_and(|resource| resource.shell.is_some()),
+            Command::OpenShellAs => self.shell_user_selection_supported(),
+            Command::StartResourceShell => {
+                self.state
+                    .active_workspace()
+                    .is_some_and(ProviderWorkspaceState::selected_resource_shell_tab)
+                    && self
+                        .selected_resource()
+                        .is_some_and(|resource| resource.shell.is_some())
+            }
+            _ => true,
+        }
     }
 
     fn selected_resource(&self) -> Option<&super::Resource> {

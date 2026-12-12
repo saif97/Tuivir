@@ -55,9 +55,9 @@ fn the_pane_boundary_decides_where_the_resource_panels_end() {
         .expect("a Provider Workspace is active");
 
     assert_eq!(narrow.resources.width, 20, "a quarter of 80 columns");
-    assert_eq!(wide.resources.width, 60, "three quarters of 80 columns");
+    assert_eq!(wide.resources.width, 59, "three quarters of 80 columns");
     assert_eq!(
-        narrow.details.x, 20,
+        narrow.details.x, 21,
         "the Details Pane starts where the Resource Panels end"
     );
     assert_eq!(wide.details.x, 60);
@@ -90,12 +90,12 @@ fn a_terminal_that_changes_size_keeps_the_share_the_user_chose() {
 fn a_small_terminal_clamps_the_drawn_panes_without_changing_the_preference() {
     let state = workspace_at(PaneBoundary::new(75));
 
-    let panes = ScreenLayout::measure(&state, Rect::new(0, 0, 30, 24))
+    let panes = ScreenLayout::measure(&state, Rect::new(0, 0, 41, 24))
         .panes
         .expect("a Provider Workspace is active");
 
-    assert_eq!(panes.resources.width, 15, "neither Pane gets squeezed out");
-    assert_eq!(panes.details.width, 15);
+    assert_eq!(panes.resources.width, 20, "neither Pane gets squeezed out");
+    assert_eq!(panes.details.width, 20);
     assert_eq!(
         state.pane_boundary.resources_percent(),
         75,
@@ -129,10 +129,10 @@ fn the_measured_pane_boundary_sits_on_the_borders_that_are_drawn() {
 
     assert_eq!(
         drawn,
-        vec![0, boundary.x, boundary.x + 1],
+        vec![0, boundary.x, boundary.x + 2, 79],
         "drawn row: {row}"
     );
-    assert_eq!(boundary.width, 2, "both drawn columns can be grabbed");
+    assert_eq!(boundary.width, 3, "both borders and the gap can be grabbed");
 }
 
 /// The Pane Boundary is tested before the Panes it separates. Its right column
@@ -160,7 +160,7 @@ fn a_press_on_the_pane_boundary_grabs_it_rather_than_the_pane_behind_it() {
         "the Details Pane starts on this column, and the boundary wins it"
     );
     assert_eq!(
-        resolve_mouse(&layout, press(boundary.x + 2, row), None),
+        resolve_mouse(&layout, press(boundary.x + 3, row), None),
         Some(Command::FocusDetails),
         "one column further in is the Details Pane again"
     );
