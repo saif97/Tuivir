@@ -9,7 +9,7 @@ use crate::application::{
     AppState, FocusedPane, PaneBoundary, WorkspacePresentation, WorkspaceView,
 };
 
-use super::render::visible_resource_range;
+use super::render::visible_range;
 
 /// Blank columns between the Providers Pane label and the first Provider
 /// Workspace, and between one Provider Workspace and the next.
@@ -286,7 +286,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
     let mut resource_rows = Vec::new();
     for (panel, panel_area) in view.panels().zip(resource_panels.iter().copied()) {
         let viewport_height = panel_area.height.saturating_sub(2) as usize;
-        let visible = visible_resource_range(
+        let visible = visible_range(
             panel.selected_index,
             viewport_height,
             panel.panel.resources.len(),

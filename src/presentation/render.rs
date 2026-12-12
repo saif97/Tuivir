@@ -634,8 +634,7 @@ fn render_resource_panel(
     let running_commands = &state.running_commands;
     let panel = view.panel;
     let viewport_height = area.height.saturating_sub(2) as usize;
-    let visible =
-        visible_resource_range(view.selected_index, viewport_height, panel.resources.len());
+    let visible = visible_range(view.selected_index, viewport_height, panel.resources.len());
     // A row starts with the Resource State symbol, leaving the Resource name
     // easy to scan without repeating Provider-specific status text.
     let mut items = panel
@@ -757,20 +756,21 @@ fn resource_state_symbol(state: ResourceState) -> &'static str {
     }
 }
 
-pub(super) fn visible_resource_range(
+/// The rows of a scrolling list that fit the viewport, ending at the selection.
+pub(super) fn visible_range(
     selected_index: usize,
     viewport_height: usize,
-    resource_count: usize,
+    row_count: usize,
 ) -> std::ops::Range<usize> {
-    let visible_count = viewport_height.min(resource_count);
+    let visible_count = viewport_height.min(row_count);
     if visible_count == 0 {
         return 0..0;
     }
-    let selected_index = selected_index.min(resource_count - 1);
+    let selected_index = selected_index.min(row_count - 1);
     let start = selected_index
         .saturating_add(1)
         .saturating_sub(visible_count)
-        .min(resource_count - visible_count);
+        .min(row_count - visible_count);
     start..start + visible_count
 }
 
@@ -1354,9 +1354,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resource_viewport_contains_only_rows_ending_at_the_selection() {
-        assert_eq!(visible_resource_range(8, 3, 12), 6..9);
-        assert_eq!(visible_resource_range(1, 3, 12), 0..3);
-        assert_eq!(visible_resource_range(11, 3, 12), 9..12);
+    fn visible_range_contains_only_rows_ending_at_the_selection() {
+        assert_eq!(visible_range(8, 3, 12), 6..9);
+        assert_eq!(visible_range(1, 3, 12), 0..3);
+        assert_eq!(visible_range(11, 3, 12), 9..12);
     }
 }
