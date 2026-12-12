@@ -9,7 +9,7 @@ use crate::application::{
     AppState, FocusedPane, PaneBoundary, WorkspacePresentation, WorkspaceView,
 };
 
-use super::render::visible_resource_range;
+use super::render::visible_range;
 
 /// Blank columns between the Providers Pane label and the first Provider
 /// Workspace, and between one Provider Workspace and the next.
@@ -198,17 +198,13 @@ impl ScreenLayout {
 /// The region of whichever modal is drawn last, and so sits on top.
 pub fn overlay_area(state: &AppState, area: Rect) -> Option<Rect> {
     confirmation_area(state, area)
+        .or_else(|| shell_user_picker_area(state, area))
         .or_else(|| command_error_area(state, area))
         .or_else(|| command_palette_area(state, area))
 }
 
 pub fn command_palette_area(state: &AppState, area: Rect) -> Option<Rect> {
-    let help = state.command_palette.as_ref()?;
-    Some(centered_rect(
-        76,
-        (help.entries.len().min(20) as u16 + 5).max(7),
-        area,
-    ))
+    super::render::command_palette_view(state).map(|view| view.area(area))
 }
 
 pub fn command_error_area(state: &AppState, area: Rect) -> Option<Rect> {
@@ -290,7 +286,7 @@ fn measure_panes(state: &AppState, workspace: Rect) -> Option<WorkspacePanes> {
     let mut resource_rows = Vec::new();
     for (panel, panel_area) in view.panels().zip(resource_panels.iter().copied()) {
         let viewport_height = panel_area.height.saturating_sub(2) as usize;
-        let visible = visible_resource_range(
+        let visible = visible_range(
             panel.selected_index,
             viewport_height,
             panel.panel.resources.len(),
@@ -538,4 +534,8 @@ pub(super) fn clip_label(label: &str, width: u16) -> String {
     }
     clipped.push('…');
     clipped
+}
+
+pub fn shell_user_picker_area(state: &AppState, area: Rect) -> Option<Rect> {
+    super::render::shell_user_picker_view(state).map(|view| view.area(area))
 }

@@ -68,6 +68,13 @@ and remembers up to five recent Commands for the current run.
 While a Resource Shell owns input, `:` and `?` go to the shell. Press
 `Ctrl+t q` to return input to Tuivir before opening the palette.
 
+On Docker, Incus, Apple Container, and local Docker Sandbox, the first shell
+opens an account picker. Type to filter, or choose **Use typed username** for an
+unlisted account. Tuivir remembers the choice per Resource as its Default Shell
+User in `~/.local/state/tuivir/shell-users.json`. Use **Shell as…** (`Alt+E`)
+to change it. A saved account that fails to start reopens the picker; Tuivir
+never falls back to root.
+
 ## Configuration
 
 Create `~/.config/tuivir/config.toml` to customize the shell and keybindings:

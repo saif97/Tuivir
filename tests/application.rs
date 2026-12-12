@@ -1978,12 +1978,7 @@ fn a_delete_confirmation_is_a_raised_warning_surface() {
         Color::Rgb(249, 226, 175)
     );
     assert_eq!(
-        background_of(
-            app.state(),
-            100,
-            24,
-            "Press y/Enter to confirm or n/Esc to cancel."
-        ),
+        background_of(app.state(), 100, 24, "y/enter confirm • esc/n cancel"),
         Color::Rgb(30, 30, 46)
     );
 }
