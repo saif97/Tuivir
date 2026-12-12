@@ -4,12 +4,12 @@
 use ratatui::{
     Frame,
     layout::{Margin, Rect},
-    style::Modifier,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Clear, Paragraph, Wrap},
 };
 
-use super::render::modal_block;
+use super::render::{modal_block, visible_range};
 use super::theme::ThemeRole;
 use crate::application::Theme;
 
@@ -65,17 +65,9 @@ impl FuzzyListView {
         );
         let status = (self.status_height(inner.width) as u16).min(inner.height.saturating_sub(2));
         let rows = inner.height.saturating_sub(2 + status) as usize;
-        let start = self.selected.saturating_sub(rows.saturating_sub(1));
-        for (offset, (index, row)) in self
-            .rows
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take(rows)
-            .enumerate()
-        {
+        for (offset, index) in visible_range(self.selected, rows, self.rows.len()).enumerate() {
             frame.render_widget(
-                Paragraph::new(row.clone()).style(if index == self.selected {
+                Paragraph::new(self.rows[index].clone()).style(if index == self.selected {
                     theme.selection(true)
                 } else {
                     theme.surface()
@@ -118,13 +110,17 @@ impl FuzzyListView {
     }
 }
 
+/// How a fuzzy-matched character stands out, shared by every fuzzy list.
+pub(super) fn match_style(theme: Theme) -> Style {
+    theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+}
+
 /// Styles the fuzzy-matched characters of `text` so the match is visible.
 pub(super) fn highlighted(
-    theme: Theme,
     text: &str,
     positions: &[usize],
-    base: ThemeRole,
-    matched: ratatui::style::Style,
+    base: Style,
+    matched: Style,
 ) -> Vec<Span<'static>> {
     text.chars()
         .enumerate()
@@ -134,7 +130,7 @@ pub(super) fn highlighted(
                 if positions.contains(&index) {
                     matched
                 } else {
-                    theme.style(base)
+                    base
                 },
             )
         })
