@@ -6,6 +6,7 @@ pub use configuration::{
 };
 mod app;
 mod command;
+mod fuzzy;
 mod key;
 mod keybinding;
 mod palette;

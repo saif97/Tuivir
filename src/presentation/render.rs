@@ -34,15 +34,20 @@ pub struct ResourceShellCell {
 }
 
 use super::screen_layout::{
-    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, command_palette_area,
-    confirmation_area, detail_tabs, detail_view_label, provider_metadata_label,
-    provider_selector_label, provider_workspace_label,
+    ScreenLayout, WorkspacePanes, collapsed_detail_label, command_error_area, confirmation_area,
+    detail_tabs, detail_view_label, provider_metadata_label, provider_selector_label,
+    provider_workspace_label,
 };
 
+use super::fuzzy_list::{FuzzyListView, highlighted};
 use super::theme::ThemeRole;
 use crate::application::Theme;
 
-fn modal_block(theme: Theme, title: impl Into<Line<'static>>, accent: ThemeRole) -> Block<'static> {
+pub(super) fn modal_block(
+    theme: Theme,
+    title: impl Into<Line<'static>>,
+    accent: ThemeRole,
+) -> Block<'static> {
     Block::default()
         .title(title)
         .title_style(theme.style(accent))
@@ -162,81 +167,39 @@ pub fn render_overlays(state: &AppState, frame: &mut Frame<'_>) {
 }
 
 fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
+    if let Some(view) = command_palette_view(state) {
+        view.render(state.theme, frame, view.area(frame.area()));
+    }
+}
+
+pub(super) fn command_palette_view(state: &AppState) -> Option<FuzzyListView> {
     let theme = state.theme;
-    if let (Some(palette), Some(area)) = (
-        &state.command_palette,
-        command_palette_area(state, frame.area()),
-    ) {
-        let screen = frame.area();
-        frame.buffer_mut().set_style(
-            screen,
-            theme.style(ThemeRole::Muted).add_modifier(Modifier::DIM),
-        );
-        frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new("")
-                .style(theme.surface().remove_modifier(Modifier::DIM))
-                .block(modal_block(
-                    theme,
-                    format!(" Commands for {} ", palette.target),
-                    ThemeRole::Primary,
-                )),
-            area,
-        );
-        let inner = area.inner(ratatui::layout::Margin::new(1, 1));
-        if inner.height > 0 {
-            frame.render_widget(
-                Paragraph::new(format!(
-                    ": {}  {}/{}",
-                    palette.query,
-                    palette.entries.len(),
-                    palette.total
-                )),
-                Rect::new(inner.x, inner.y, inner.width, 1),
-            );
-        }
-        let rows = inner.height.saturating_sub(2) as usize;
-        let start = palette.selected.saturating_sub(rows.saturating_sub(1));
-        for (offset, (index, entry)) in palette
-            .entries
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take(rows)
-            .enumerate()
-        {
+    let palette = state.command_palette.as_ref()?;
+    let matched = theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD);
+    let rows = palette
+        .entries
+        .iter()
+        .map(|entry| {
             let mut spans = vec![
                 Span::styled(entry.key.clone(), theme.chip(ThemeRole::Border)),
                 Span::raw("  "),
             ];
-            spans.extend(
-                entry
-                    .description
-                    .chars()
-                    .enumerate()
-                    .map(|(index, character)| {
-                        Span::styled(
-                            character.to_string(),
-                            if entry.matched_description.contains(&index) {
-                                theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
-                            } else {
-                                theme.style(ThemeRole::Text)
-                            },
-                        )
-                    }),
-            );
+            spans.extend(highlighted(
+                theme,
+                &entry.description,
+                &entry.matched_description,
+                ThemeRole::Text,
+                matched,
+            ));
             if !palette.query.is_empty() && entry.matched_description.is_empty() {
                 spans.push(Span::raw(" · "));
-                spans.extend(entry.id.chars().enumerate().map(|(index, character)| {
-                    Span::styled(
-                        character.to_string(),
-                        theme.style(if entry.matched_id.contains(&index) {
-                            ThemeRole::Primary
-                        } else {
-                            ThemeRole::Muted
-                        }),
-                    )
-                }));
+                spans.extend(highlighted(
+                    theme,
+                    entry.id,
+                    &entry.matched_id,
+                    ThemeRole::Muted,
+                    theme.style(ThemeRole::Primary),
+                ));
             }
             spans.push(Span::styled(
                 format!(
@@ -246,29 +209,19 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
                 ),
                 theme.style(ThemeRole::Muted),
             ));
-            frame.render_widget(
-                Paragraph::new(Line::from(spans)).style(if index == palette.selected {
-                    theme.selection(true)
-                } else {
-                    theme.surface()
-                }),
-                Rect::new(inner.x, inner.y + 1 + offset as u16, inner.width, 1),
-            );
-        }
-        if palette.entries.is_empty() && inner.height > 2 {
-            frame.render_widget(
-                Paragraph::new("No matching Commands").style(theme.style(ThemeRole::Muted)),
-                Rect::new(inner.x, inner.y + 1, inner.width, 1),
-            );
-        }
-        if inner.height > 1 {
-            frame.render_widget(
-                Paragraph::new("↵ run · ⇥ complete · esc close")
-                    .style(theme.style(ThemeRole::Muted)),
-                Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
-            );
-        }
-    }
+            Line::from(spans)
+        })
+        .collect();
+    Some(FuzzyListView {
+        title: format!(" Commands for {} ", palette.target),
+        query: palette.query.clone(),
+        count: (palette.entries.len(), palette.total),
+        rows,
+        selected: palette.selected,
+        empty: "No matching Commands",
+        status: Vec::new(),
+        footer: "↵ run · ⇥ complete · esc close",
+    })
 }
 
 fn shell_prefix_hint(prefix: crate::application::Key) -> String {
@@ -359,69 +312,66 @@ fn render_configuration_review(
 }
 
 fn render_shell_user_picker(state: &AppState, frame: &mut Frame<'_>) {
-    let Some((picker, area)) =
-        state
-            .shell_user_picker
-            .as_ref()
-            .zip(super::screen_layout::shell_user_picker_area(
-                state,
-                frame.area(),
+    if let Some(view) = shell_user_picker_view(state) {
+        view.render(state.theme, frame, view.area(frame.area()));
+    }
+}
+
+pub(super) fn shell_user_picker_view(state: &AppState) -> Option<FuzzyListView> {
+    let theme = state.theme;
+    let picker = state.shell_user_picker.as_ref()?;
+    let matched = theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD);
+    let mut rows: Vec<Line<'static>> = picker
+        .matches()
+        .into_iter()
+        .map(|(name, positions)| {
+            Line::from(highlighted(
+                theme,
+                name,
+                &positions,
+                ThemeRole::Text,
+                matched,
             ))
-    else {
-        return;
-    };
-    frame.render_widget(Clear, area);
-    let mut lines = vec![Line::from(format!("Account: {}", picker.input))];
-    if picker.loading {
-        lines.push(Line::from("Listing accounts…"));
-    } else if picker.accounts.is_none() {
-        lines.push(Line::from(
+        })
+        .collect();
+    let listed = rows.len();
+    // The literal input stays selectable: enumeration can be incomplete.
+    if !picker.input.is_empty() {
+        rows.push(Line::from(vec![
+            Span::styled("Use typed username: ", theme.style(ThemeRole::Muted)),
+            Span::styled(picker.input.clone(), theme.style(ThemeRole::Text)),
+        ]));
+    }
+    let mut status = Vec::new();
+    if !picker.loading && picker.accounts.is_none() {
+        status.push(Line::styled(
             "Automatic account listing unavailable. Enter a username.",
+            theme.style(ThemeRole::Muted),
         ));
     }
-    let candidates = picker.candidates();
-    let rows = area.height.saturating_sub(8) as usize;
-    let start = picker.selected.saturating_sub(rows.saturating_sub(1));
-    lines.extend(
-        candidates
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take(rows)
-            .map(|(i, name)| {
-                Line::from(format!(
-                    "{} {name}",
-                    if i == picker.selected { ">" } else { " " }
-                ))
-            }),
-    );
-    if !picker.input.is_empty() {
-        lines.push(Line::from(format!(
-            "{} Use typed username: {}",
-            if picker.selected == candidates.len() {
-                ">"
-            } else {
-                " "
-            },
-            picker.input
-        )));
-    }
     if picker.verifying {
-        lines.push(Line::from("Checking account…"));
+        status.push(Line::styled(
+            "Checking account…",
+            theme.style(ThemeRole::Muted),
+        ));
     }
     if let Some(error) = &picker.error {
-        lines.push(Line::from(error.clone()));
+        status.push(Line::styled(error.clone(), theme.style(ThemeRole::Error)));
     }
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(ratatui::widgets::Wrap { trim: false })
-            .block(modal_block(
-                state.theme,
-                " Shell account ",
-                ThemeRole::Warning,
-            )),
-        area,
-    );
+    Some(FuzzyListView {
+        title: " Shell account ".to_owned(),
+        query: picker.input.clone(),
+        count: (listed, picker.accounts.as_ref().map_or(0, Vec::len)),
+        rows,
+        selected: picker.selected,
+        empty: if picker.loading {
+            "Listing accounts…"
+        } else {
+            "No matching accounts"
+        },
+        status,
+        footer: "↵ select · esc cancel",
+    })
 }
 
 fn render_confirmation(state: &AppState, frame: &mut Frame<'_>) {

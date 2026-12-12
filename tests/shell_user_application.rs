@@ -428,3 +428,35 @@ fn starting_with_an_unchanged_default_does_not_rewrite_preferences() {
     assert_eq!(app.take_pending_shell_user_save(), None);
     assert_eq!(app.take_resource_shell_effects().len(), 1);
 }
+
+#[test]
+fn picker_lists_a_typed_match_on_short_terminals() {
+    for height in [10u16, 12, 14, 16, 20, 30] {
+        let mut app = app_with_shell(true);
+        let request = app.invoke(Command::OpenShell);
+        app.update(discovered(
+            request,
+            Ok(Some(vec!["bin".into(), "daemon".into(), "root".into()])),
+        ));
+        for c in "root".chars() {
+            let command = app.resolve_command(Key::character(c)).unwrap();
+            app.invoke(command);
+        }
+        let text = tuivir::presentation::render_to_text(app.state(), 100, height);
+        let listed = text
+            .lines()
+            .any(|line| line.split('│').any(|cell| cell.trim() == "root"));
+        assert!(listed, "height {height}:\n{text}");
+    }
+}
+
+#[test]
+fn picker_shows_the_end_of_a_long_provider_error() {
+    let mut app = app_with_shell(true);
+    let request = pick_worker(&mut app);
+    let reason = "su: user worker has an expired password and cannot start an interactive \
+                  session until an administrator resets it END";
+    app.update(verified(request, Err(WorkspaceError::new(reason))));
+    let text = tuivir::presentation::render_to_text(app.state(), 100, 30);
+    assert!(text.contains("END"), "{text}");
+}

@@ -27,24 +27,27 @@ pub struct ShellUserPicker {
 }
 
 impl ShellUserPicker {
-    /// Subsequence matching keeps typing useful without imposing account policy.
-    pub fn candidates(&self) -> Vec<&str> {
-        self.accounts
+    /// Listed accounts that match the input, best first, with the matched
+    /// character indices for highlighting. Uses the Command palette's ranking.
+    pub fn matches(&self) -> Vec<(&str, Vec<usize>)> {
+        let mut ranked: Vec<_> = self
+            .accounts
             .iter()
             .flatten()
-            .filter(|name| {
-                let query = self.input.to_lowercase();
-                let mut wanted = query.chars();
-                let mut next = wanted.next();
-                for c in name.to_lowercase().chars() {
-                    if next == Some(c) {
-                        next = wanted.next();
-                    }
-                }
-                next.is_none()
+            .filter_map(|name| {
+                let (rank, positions) = super::fuzzy::fuzzy_match(name, &self.input)?;
+                Some((rank, name.as_str(), positions))
             })
-            .map(String::as_str)
+            .collect();
+        ranked.sort_by_key(|(rank, _, _)| *rank);
+        ranked
+            .into_iter()
+            .map(|(_, name, positions)| (name, positions))
             .collect()
+    }
+
+    pub fn candidates(&self) -> Vec<&str> {
+        self.matches().into_iter().map(|(name, _)| name).collect()
     }
 }
 

@@ -204,12 +204,7 @@ pub fn overlay_area(state: &AppState, area: Rect) -> Option<Rect> {
 }
 
 pub fn command_palette_area(state: &AppState, area: Rect) -> Option<Rect> {
-    let help = state.command_palette.as_ref()?;
-    Some(centered_rect(
-        76,
-        (help.entries.len().min(20) as u16 + 5).max(7),
-        area,
-    ))
+    super::render::command_palette_view(state).map(|view| view.area(area))
 }
 
 pub fn command_error_area(state: &AppState, area: Rect) -> Option<Rect> {
@@ -542,8 +537,5 @@ pub(super) fn clip_label(label: &str, width: u16) -> String {
 }
 
 pub fn shell_user_picker_area(state: &AppState, area: Rect) -> Option<Rect> {
-    state
-        .shell_user_picker
-        .as_ref()
-        .map(|_| centered_rect(76, 18, area))
+    super::render::shell_user_picker_view(state).map(|view| view.area(area))
 }
