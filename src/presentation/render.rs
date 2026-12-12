@@ -39,7 +39,7 @@ use super::screen_layout::{
     provider_workspace_label,
 };
 
-use super::fuzzy_list::{FuzzyListView, highlighted};
+use super::fuzzy_list::{FuzzyListView, highlighted, match_style};
 use super::theme::ThemeRole;
 use crate::application::Theme;
 
@@ -175,7 +175,6 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
 pub(super) fn command_palette_view(state: &AppState) -> Option<FuzzyListView> {
     let theme = state.theme;
     let palette = state.command_palette.as_ref()?;
-    let matched = theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD);
     let rows = palette
         .entries
         .iter()
@@ -188,7 +187,7 @@ pub(super) fn command_palette_view(state: &AppState) -> Option<FuzzyListView> {
                 &entry.description,
                 &entry.matched_description,
                 theme.style(ThemeRole::Text),
-                matched,
+                match_style(theme),
             ));
             if !palette.query.is_empty() && entry.matched_description.is_empty() {
                 spans.push(Span::raw(" · "));
@@ -318,7 +317,6 @@ fn render_shell_user_picker(state: &AppState, frame: &mut Frame<'_>) {
 pub(super) fn shell_user_picker_view(state: &AppState) -> Option<FuzzyListView> {
     let theme = state.theme;
     let picker = state.shell_user_picker.as_ref()?;
-    let matched = theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD);
     let mut rows: Vec<Line<'static>> = picker
         .matches()
         .into_iter()
@@ -327,7 +325,7 @@ pub(super) fn shell_user_picker_view(state: &AppState) -> Option<FuzzyListView> 
                 name,
                 &positions,
                 theme.style(ThemeRole::Text),
-                matched,
+                match_style(theme),
             ))
         })
         .collect();

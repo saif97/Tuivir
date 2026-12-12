@@ -110,6 +110,11 @@ impl FuzzyListView {
     }
 }
 
+/// How a fuzzy-matched character stands out, shared by every fuzzy list.
+pub(super) fn match_style(theme: Theme) -> Style {
+    theme.style(ThemeRole::Primary).add_modifier(Modifier::BOLD)
+}
+
 /// Styles the fuzzy-matched characters of `text` so the match is visible.
 pub(super) fn highlighted(
     text: &str,
