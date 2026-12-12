@@ -4,7 +4,7 @@
 use ratatui::{
     Frame,
     layout::{Margin, Rect},
-    style::Modifier,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Clear, Paragraph, Wrap},
 };
@@ -112,11 +112,10 @@ impl FuzzyListView {
 
 /// Styles the fuzzy-matched characters of `text` so the match is visible.
 pub(super) fn highlighted(
-    theme: Theme,
     text: &str,
     positions: &[usize],
-    base: ThemeRole,
-    matched: ratatui::style::Style,
+    base: Style,
+    matched: Style,
 ) -> Vec<Span<'static>> {
     text.chars()
         .enumerate()
@@ -126,7 +125,7 @@ pub(super) fn highlighted(
                 if positions.contains(&index) {
                     matched
                 } else {
-                    theme.style(base)
+                    base
                 },
             )
         })

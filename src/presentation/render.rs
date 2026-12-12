@@ -185,19 +185,17 @@ pub(super) fn command_palette_view(state: &AppState) -> Option<FuzzyListView> {
                 Span::raw("  "),
             ];
             spans.extend(highlighted(
-                theme,
                 &entry.description,
                 &entry.matched_description,
-                ThemeRole::Text,
+                theme.style(ThemeRole::Text),
                 matched,
             ));
             if !palette.query.is_empty() && entry.matched_description.is_empty() {
                 spans.push(Span::raw(" · "));
                 spans.extend(highlighted(
-                    theme,
                     entry.id,
                     &entry.matched_id,
-                    ThemeRole::Muted,
+                    theme.style(ThemeRole::Muted),
                     theme.style(ThemeRole::Primary),
                 ));
             }
@@ -326,10 +324,9 @@ pub(super) fn shell_user_picker_view(state: &AppState) -> Option<FuzzyListView> 
         .into_iter()
         .map(|(name, positions)| {
             Line::from(highlighted(
-                theme,
                 name,
                 &positions,
-                ThemeRole::Text,
+                theme.style(ThemeRole::Text),
                 matched,
             ))
         })
