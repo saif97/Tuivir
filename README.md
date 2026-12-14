@@ -1,6 +1,6 @@
 # Tuivir
 
-![Tuivir switching providers, starting an instance, editing CPU and memory limits, and running btop in embedded shells](docs/assets/tuivir-demo.gif)
+![Tuivir browsing Docker logs, stats and settings, searching the command palette, using an embedded shell, and switching to Incus](docs/assets/tuivir-demo.gif)
 
 A terminal UI for managing VMs, containers, and microVMs.
 
