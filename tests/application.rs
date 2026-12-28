@@ -59,6 +59,18 @@ fn handle_key(app: &mut App, event: KeyEvent) -> (ShellControl, Vec<ProviderRequ
     (control, requests)
 }
 
+/// Whether the palette lists `description` under `key`, whatever the width of
+/// the aligned key column between them.
+fn lists_command(screen: &str, key: &str, description: &str) -> bool {
+    screen.lines().any(|line| {
+        line.split('│').any(|cell| {
+            cell.strip_prefix(key).is_some_and(|rest| {
+                rest.starts_with("  ") && rest.trim_start().starts_with(description)
+            })
+        })
+    })
+}
+
 /// Reports the single foreground colour `text` is rendered in, panicking when
 /// it is absent from the screen or split across colours.
 fn foreground_of(state: &AppState, width: u16, height: u16, text: &str) -> Color {
@@ -1236,11 +1248,26 @@ fn help_and_command_bar_show_available_commands_for_the_focused_resource() {
         screen.contains("Commands for api"),
         "rendered screen:\n{screen}"
     );
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
-    assert!(screen.contains("s  Stop"), "rendered screen:\n{screen}");
-    assert!(screen.contains("r  Restart"), "rendered screen:\n{screen}");
-    assert!(screen.contains("d  Delete"), "rendered screen:\n{screen}");
+    assert!(
+        !lists_command(&screen, "S", "Start"),
+        "rendered screen:\n{screen}"
+    );
+    assert!(
+        !lists_command(&screen, "p", "Resume"),
+        "rendered screen:\n{screen}"
+    );
+    assert!(
+        lists_command(&screen, "s", "Stop"),
+        "rendered screen:\n{screen}"
+    );
+    assert!(
+        lists_command(&screen, "r", "Restart"),
+        "rendered screen:\n{screen}"
+    );
+    assert!(
+        lists_command(&screen, "d", "Delete"),
+        "rendered screen:\n{screen}"
+    );
 }
 
 #[test]
@@ -1261,9 +1288,12 @@ fn help_offers_resume_only_while_the_resource_is_suspended() {
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
     let screen = render_to_text(paused.state(), 100, 24);
-    assert!(screen.contains("p  Resume"), "rendered screen:\n{screen}");
     assert!(
-        !screen.contains("p  Resume (unavailable)"),
+        lists_command(&screen, "p", "Resume"),
+        "rendered screen:\n{screen}"
+    );
+    assert!(
+        !lists_command(&screen, "p", "Resume (unavailable)"),
         "rendered screen:\n{screen}"
     );
 
@@ -1278,7 +1308,10 @@ fn help_offers_resume_only_while_the_resource_is_suspended() {
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
     let screen = render_to_text(running.state(), 100, 24);
-    assert!(!screen.contains("p  Resume"), "rendered screen:\n{screen}");
+    assert!(
+        !lists_command(&screen, "p", "Resume"),
+        "rendered screen:\n{screen}"
+    );
 }
 
 /// A Resource whose Provider offers no Resource Shell Session must not look as
@@ -1328,15 +1361,15 @@ fn help_offers_a_shell_only_while_the_resource_can_host_one() {
     );
     let screen = render_to_text(running.state(), 100, 24);
     assert!(
-        screen.contains("E  Open Shell Detail View"),
+        lists_command(&screen, "E", "Open Shell Detail View"),
         "rendered screen:\n{screen}"
     );
     assert!(
-        screen.contains("e  Open Shell in Details"),
+        lists_command(&screen, "e", "Open Shell in Details"),
         "rendered screen:\n{screen}"
     );
     assert!(
-        !screen.contains("E  Open Shell Detail View (unavailable)"),
+        !lists_command(&screen, "E", "Open Shell Detail View (unavailable)"),
         "rendered screen:\n{screen}"
     );
 }
@@ -1850,7 +1883,10 @@ fn unavailable_resource_command_is_hidden_in_help_and_does_not_dispatch() {
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
     let screen = render_to_text(app.state(), 100, 24);
-    assert!(!screen.contains("S  Start"), "rendered screen:\n{screen}");
+    assert!(
+        !lists_command(&screen, "S", "Start"),
+        "rendered screen:\n{screen}"
+    );
 }
 
 #[test]
@@ -3731,11 +3767,11 @@ fn configured_detail_view_keys_change_dispatch_and_help_together() {
     );
     let help = render_to_text(app.state(), 100, 30);
     assert!(
-        help.contains("f12  Next detail view"),
+        lists_command(&help, "f12", "Next detail view"),
         "help follows the override:\n{help}"
     );
     assert!(
-        help.contains("h  Previous detail view"),
+        lists_command(&help, "h", "Previous detail view"),
         "rendered:\n{help}"
     );
     assert!(help.contains("Scroll details down"), "rendered:\n{help}");
@@ -3951,8 +3987,14 @@ fn help_lists_fast_navigation_under_its_effective_bindings() {
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
     let help = render_to_text(default.state(), 100, 24);
-    assert!(help.contains("J  Select five ahead"), "rendered:\n{help}");
-    assert!(help.contains("K  Select five back"), "rendered:\n{help}");
+    assert!(
+        lists_command(&help, "J", "Select five ahead"),
+        "rendered:\n{help}"
+    );
+    assert!(
+        lists_command(&help, "K", "Select five back"),
+        "rendered:\n{help}"
+    );
 
     let registry =
         CommandRegistry::effective(&[("selection_next_fast".to_owned(), vec!["f5".to_owned()])])
@@ -3967,11 +4009,11 @@ fn help_lists_fast_navigation_under_its_effective_bindings() {
     );
     let help = render_to_text(configured.state(), 100, 24);
     assert!(
-        help.contains("f5  Select five ahead"),
+        lists_command(&help, "f5", "Select five ahead"),
         "help follows the override:\n{help}"
     );
     assert!(
-        !help.contains("J  Select five ahead"),
+        !lists_command(&help, "J", "Select five ahead"),
         "the replaced default is gone from help:\n{help}"
     );
 }
@@ -4191,8 +4233,8 @@ fn one_override_changes_dispatch_help_and_the_inline_hint_together() {
         KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
     );
     let help = render_to_text(app.state(), 100, 24);
-    assert!(help.contains("x  Restart"), "rendered:\n{help}");
-    assert!(!help.contains("r  Restart"), "rendered:\n{help}");
+    assert!(lists_command(&help, "x", "Restart"), "rendered:\n{help}");
+    assert!(!lists_command(&help, "r", "Restart"), "rendered:\n{help}");
 
     // Close help so the workspace scope is active, then dispatch the new key.
     handle_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -4569,6 +4611,57 @@ fn palette_renders_search_count_highlights_and_keeps_selection_visible() {
     assert!(render_to_text(app.state(), 100, 24).contains(last));
     for (width, height) in [(1, 1), (8, 3), (30, 10), (80, 24)] {
         render_to_text(app.state(), width, height);
+    }
+}
+
+#[test]
+fn palette_keys_use_readable_text_on_their_chips() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "selection_previous");
+    let screen = render_to_text(app.state(), 100, 24);
+    let foregrounds = render_foreground_colours(app.state(), 100, 24);
+    let backgrounds = render_background_colours(app.state(), 100, 24);
+    // The selected row and an unselected one.
+    for text in ["k  Select previous", "K  Select five back"] {
+        let (row, column) = screen
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(text)
+                    .map(|offset| (row, line[..offset].chars().count()))
+            })
+            .unwrap_or_else(|| panic!("{text:?} is on screen:\n{screen}"));
+        assert_eq!(foregrounds[row][column], Color::Rgb(205, 214, 244));
+        assert_eq!(backgrounds[row][column], Color::Rgb(69, 71, 90));
+    }
+}
+
+#[test]
+fn palette_aligns_descriptions_after_keys_of_different_widths() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "focus");
+    let screen = render_to_text(app.state(), 100, 24);
+    let column = |text: &str| {
+        screen
+            .lines()
+            .find_map(|line| line.find(text).map(|at| line[..at].chars().count()))
+            .unwrap_or_else(|| panic!("{text:?} is on screen:\n{screen}"))
+    };
+    let expected = column("shift+tab") + "shift+tab".len() + 2;
+    for description in ["Focus Details", "Focus next Pane", "Focus previous Pane"] {
+        assert_eq!(column(description), expected, "{description}:\n{screen}");
     }
 }
 

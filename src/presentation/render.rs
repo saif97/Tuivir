@@ -175,13 +175,26 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
 pub(super) fn command_palette_view(state: &AppState) -> Option<FuzzyListView> {
     let theme = state.theme;
     let palette = state.command_palette.as_ref()?;
+    // Measure every match, not just visible rows, so scrolling never shifts the column.
+    let key_width = palette
+        .entries
+        .iter()
+        .map(|entry| entry.key.chars().count())
+        .max()
+        .unwrap_or(0);
     let rows = palette
         .entries
         .iter()
         .map(|entry| {
             let mut spans = vec![
-                Span::styled(entry.key.clone(), theme.chip(ThemeRole::Border)),
-                Span::raw("  "),
+                // Border is a dark fill, so the chip's usual dark text would vanish.
+                Span::styled(
+                    entry.key.clone(),
+                    theme
+                        .chip(ThemeRole::Border)
+                        .patch(theme.style(ThemeRole::Text)),
+                ),
+                Span::raw(" ".repeat(key_width - entry.key.chars().count() + 2)),
             ];
             spans.extend(highlighted(
                 &entry.description,
