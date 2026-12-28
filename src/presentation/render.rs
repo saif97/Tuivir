@@ -196,6 +196,13 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
         }
         let rows = inner.height.saturating_sub(2) as usize;
         let start = palette.selected.saturating_sub(rows.saturating_sub(1));
+        // Measure every match, not just visible rows, so scrolling never shifts the column.
+        let key_width = palette
+            .entries
+            .iter()
+            .map(|entry| entry.key.chars().count())
+            .max()
+            .unwrap_or(0);
         for (offset, (index, entry)) in palette
             .entries
             .iter()
@@ -212,7 +219,7 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
                         .chip(ThemeRole::Border)
                         .patch(theme.style(ThemeRole::Text)),
                 ),
-                Span::raw("  "),
+                Span::raw(" ".repeat(key_width - entry.key.chars().count() + 2)),
             ];
             spans.extend(
                 entry
