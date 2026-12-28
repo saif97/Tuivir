@@ -4578,6 +4578,34 @@ fn palette_renders_search_count_highlights_and_keeps_selection_visible() {
 }
 
 #[test]
+fn palette_keys_use_readable_text_on_their_chips() {
+    let mut app = App::new();
+    ready_workspace(
+        &mut app,
+        docker_discovery(),
+        snapshot(&[("container-a", "api", "nginx:1.27")]),
+    );
+    app.invoke(Command::ToggleCommandPalette);
+    palette_type(&mut app, "selection_previous");
+    let screen = render_to_text(app.state(), 100, 24);
+    let foregrounds = render_foreground_colours(app.state(), 100, 24);
+    let backgrounds = render_background_colours(app.state(), 100, 24);
+    // The selected row and an unselected one.
+    for text in ["k  Select previous", "K  Select five back"] {
+        let (row, column) = screen
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(text)
+                    .map(|offset| (row, line[..offset].chars().count()))
+            })
+            .unwrap_or_else(|| panic!("{text:?} is on screen:\n{screen}"));
+        assert_eq!(foregrounds[row][column], Color::Rgb(205, 214, 244));
+        assert_eq!(backgrounds[row][column], Color::Rgb(69, 71, 90));
+    }
+}
+
+#[test]
 fn palette_can_copy_the_existing_details_selection() {
     let mut app = App::new();
     let initial = refresh_request(app.update(docker_discovery().into_event()));

@@ -205,7 +205,13 @@ fn render_command_palette(state: &AppState, frame: &mut Frame<'_>) {
             .enumerate()
         {
             let mut spans = vec![
-                Span::styled(entry.key.clone(), theme.chip(ThemeRole::Border)),
+                // Border is a dark fill, so the chip's usual dark text would vanish.
+                Span::styled(
+                    entry.key.clone(),
+                    theme
+                        .chip(ThemeRole::Border)
+                        .patch(theme.style(ThemeRole::Text)),
+                ),
                 Span::raw("  "),
             ];
             spans.extend(
