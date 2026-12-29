@@ -1,4 +1,5 @@
 mod configuration_text;
+mod fuzzy_list;
 mod input;
 mod mouse_routing;
 mod render;

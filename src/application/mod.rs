@@ -6,6 +6,7 @@ pub use configuration::{
 };
 mod app;
 mod command;
+mod fuzzy;
 mod key;
 mod keybinding;
 mod palette;
@@ -45,3 +46,6 @@ pub use workspace::{
     ProviderWorkspaceState, ResourceDetailsView, ResourcePanelView, WorkspaceLoadState,
     WorkspacePresentation, WorkspaceView,
 };
+
+mod shell_user;
+pub use shell_user::{DefaultShellUser, ShellUserKey, ShellUserPicker, VerifiedShellUser};
